@@ -19,7 +19,7 @@ import {deepenReview} from './research-details.js';
 import {resolveOfficialSource,sameProvider} from './official-source.js';
 import {orderedPipeline,pipelineState} from './pipeline-state.js';
 import {fieldEvidenceSupported} from './field-evidence.js';
-import {evidenceCoverage,researchCoverage,distinctProgramPages,focusedExcerpt,candidateExcerpt} from './research-quality.js';
+import {evidenceCoverage,researchCoverage,distinctProgramPages,focusedExcerpt,candidateExcerpt,sourcedRecommendation} from './research-quality.js';
 import {PROFILE_FIELDS,researchBrief,missingEssentials,discoveryQueries,resetResearchData,studyLevels,countryPreferenceMatch} from './profile.js';
 import {discoveryResults,shortlistLeads} from '../shared/discovery-results.js';
 
@@ -146,9 +146,12 @@ export function rankOpportunities(items) {
   for(const item of distinctProgramPages(items)){const index=deduped.findIndex(o=>same(o,item));if(index<0)deduped.push(item);else{const old=deduped[index];if(item.eligibility==='not_eligible' || old.eligibility!=='not_eligible'&&quality(item)>quality(old))deduped[index]=item;}}
   const sorted = deduped.sort((a,b) => {
     const bad = o => o.eligibility === 'not_eligible' || o.deadline_state === 'expired' || !!o.preference_mismatch;
-    return Number(bad(a))-Number(bad(b)) || Number(b.integrity_checked===true)-Number(a.integrity_checked===true) || Number(evidenceCoverage(b).complete)-Number(evidenceCoverage(a).complete) || Number(!!a.verification?.exhausted)-Number(!!b.verification?.exhausted) || b.score-a.score;
+    return Number(bad(a))-Number(bad(b)) || Number(b.integrity_checked===true)-Number(a.integrity_checked===true) || Number(sourcedRecommendation(b))-Number(sourcedRecommendation(a)) || Number(evidenceCoverage(b).complete)-Number(evidenceCoverage(a).complete) || Number(!!a.verification?.exhausted)-Number(!!b.verification?.exhausted) || b.score-a.score;
   });
-  return sorted.map((o,index)=>({...o,rank:index+1,recommended:index<5 && (o.integrity_checked===true||o.identity_verified===true) && o.eligibility!=='not_eligible' && o.deadline_state!=='expired'&&!o.preference_mismatch}));
+  // Only colleges whose funding and current intake are quoted from their own
+  // official page may occupy a recommendation slot. Every other lead stays
+  // visible as a source lead instead of an unsourced "top five".
+  return sorted.map((o,index)=>({...o,rank:index+1,recommended:index<5 && sourcedRecommendation(o) && o.eligibility!=='not_eligible' && o.deadline_state!=='expired'&&!o.preference_mismatch}));
 }
 export async function enrichProfile(session, emit, signal) {
   if(session.run?.profileReviewed)return;
@@ -382,6 +385,11 @@ function pipelineDependencies(session,emit){
     // the ranked shortlist and Leo's draft instead of repeatedly auditing a
     // weak tenth lead.
     auditPriority:()=>rankOpportunities(session.opportunities).slice(0,5).map(o=>o.url),
+    // Field repair must reach a suitable programme whose funding or intake
+    // evidence is one linked page away. Recommending first would exclude it,
+    // so every reviewed, not-excluded candidate is a repair target until its
+    // own official pages supply the missing evidence.
+    priority:()=>repairPriority(session),
     auditedEnough:()=>session.opportunities.filter(o=>o.integrity_checked).length>=5,
     priority:()=>rankOpportunities(session.opportunities).filter(o=>o.recommended).slice(0,5).map(o=>o.url),
     check:async(candidate,receipt,signal,mode='full')=>{
@@ -423,7 +431,7 @@ function pipelineDependencies(session,emit){
       const reviewed=session.opportunities.filter(o=>o.recommended);
       const sourceLeads=shortlistLeads(discoveryResults(session.opportunities,session.run),reviewed);
       const remainder=sourceLeads.length?` Matches also shows ${sourceLeads.length} clearly labelled source lead${sourceLeads.length===1?'':'s'} to complete the five-card shortlist; these are not recommendations until Sage independently reviews them.`:'';
-      say(emit,'mira',`I ranked ${reviewed.length} independently reviewed match${reviewed.length===1?'':'es'} from Sage’s saved checks.${remainder} Unknown source details and student gaps remain visible.\n\n${reviewed.map((o,i)=>`${i+1}. **[${o.name}](${o.url})** — ${o.university}, ${o.country}\n   Why: ${o.reason}\n   Funding: ${o.funding}\n   Deadline: ${o.deadline}\n   Apply: ${o.application_steps?.[0]||'Missing: check the official source.'}`).join('\n\n')}`);
+      say(emit,'mira',`I ranked ${reviewed.length} match${reviewed.length===1?'':'es'} with sourced funding and a dated intake from Sage’s saved checks.${reviewed.length?'':' No college has both of those sourced yet, so nothing is presented as a recommendation.'}${remainder} Unknown source details and student gaps remain visible.\n\n${reviewed.map((o,i)=>`${i+1}. **[${o.name}](${o.url})** — ${o.university}, ${o.country}\n   Why: ${o.reason}\n   Funding: ${o.funding}\n   Deadline: ${o.deadline}\n   Apply: ${o.application_steps?.[0]||'Missing: check the official source.'}`).join('\n\n')}`);
     },
     draft:async(signal,budgetMs)=>{
       const raw=session.opportunities.find(o=>o.recommended&&(o.integrity_checked||o.identity_verified)&&session.evidence.has(o.url));if(!raw)return;
@@ -472,6 +480,11 @@ export function startResearch(session,{resume=false,finish=false,detailsOnly=fal
 }
 export function pauseResearch(session){const c=active.get(session.id)?.controller;if(c){session.run.status='paused';session.run.message='Paused. Your findings are saved.';record(session,{type:'run',run:session.run});saveSession(session,true);c.abort();}return !!c;}
 export async function stopResearch(session){const task=active.get(session.id);if(!task)return false;pauseResearch(session);await task.done;return true;}
+// Candidates whose gap repair can still promote them into a recommendation.
+export function repairPriority(session){
+ const candidates=rankOpportunities(session.opportunities||[]).filter(o=>o.integrity_checked===true&&o.eligibility!=='not_eligible'&&o.deadline_state!=='expired'&&!o.preference_mismatch);
+ return [...new Set(candidates.slice(0,5).map(o=>o.url))];
+}
 export function reportMarkdown(session){
   const p=session.profile;
   const opportunities=distinctProgramPages(session.opportunities);

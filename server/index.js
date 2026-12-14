@@ -89,7 +89,10 @@ app.get('/api/sessions/:id/export',(req,res)=>{
   const session=sessionFor(req.params.id);res.setHeader('Content-Disposition','attachment; filename="scholarx-workspace.json"');res.json(snapshot(session));
 });
 app.get('/api/sessions/:id/events',(req,res)=>{
-  const session=sessionFor(req.params.id), after=Number(req.query.after||req.get('Last-Event-ID')||0);
+  const session=sessionFor(req.params.id);
+  // A browser reconnect sends Last-Event-ID while the original URL still has
+  // ?after=0. Honour the furthest position so delivered events never replay.
+  const after=Math.max(Number(req.query.after)||0,Number(req.get('Last-Event-ID'))||0);
   res.setHeader('Content-Type','text/event-stream');res.setHeader('Cache-Control','no-cache');res.setHeader('Connection','keep-alive');res.flushHeaders();
   const send=event=>{if(!res.writableEnded){res.write(`${event.sequence?`id: ${event.sequence}\n`:''}data: ${JSON.stringify(event)}\n\n`);if(event.type==='workspace_deleted')res.end();}};
   session.events.filter(e=>e.sequence>after).forEach(send);

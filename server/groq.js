@@ -36,11 +36,18 @@ export async function completion(messages, options = {}) {
     options.emit?.({type:'activity',agent:options.agent||'mira',label:'Using the fallback model while the primary model’s daily budget recovers.'});
     model=fallback;options={...options,fallbackUsed:true};
   }
-  // Separate accounts must not wait behind another account's retries.
-  const queueKey=`${agentKey(options.agent)}\0${model}`;
-  const previous=queues.get(queueKey)||Promise.resolve();
-  const turn=previous.catch(()=>{}).then(()=>request(messages,{...options,modelOverride:model}));
-  queues.set(queueKey,turn.catch(()=>{}));
+  // A shared GROQ_KEYS pool rotates credentials and limits in-flight work per
+  // key, so pooled requests must not queue behind one another: otherwise extra
+  // healthy keys sit idle behind the first call. Without a pool, one account's
+  // requests stay sequential on that account's own key.
+  let turn;
+  if(poolSize()>0)turn=request(messages,{...options,modelOverride:model});
+  else{
+   const queueKey=`${agentKey(options.agent)}\0${model}`;
+   const previous=queues.get(queueKey)||Promise.resolve();
+   turn=previous.catch(()=>{}).then(()=>request(messages,{...options,modelOverride:model}));
+   queues.set(queueKey,turn.catch(()=>{}));
+  }
   if(!options.signal)return turn;
   let stopped;
   const cancelled=new Promise((_,reject)=>{stopped=()=>reject(new DOMException('Stopped','AbortError'));options.signal.addEventListener('abort',stopped,{once:true});});
@@ -48,8 +55,11 @@ export async function completion(messages, options = {}) {
 }
 async function request(messages, { tools, json = false, signal, emit, agent = 'mira', modelOverride, fallbackUsed = false, maxTokens = json ? 2200 : 3500, timeoutMs = 90000, maxAttempts = 5 } = {}) {
   const model = modelOverride || process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
+  // groqChat already rotates through every pooled credential on a 429, so the
+  // outer retry layer must not multiply those attempts without bound.
+  const tries = poolSize() > 0 ? Math.min(maxAttempts, 2) : maxAttempts;
   let quotaNotified=false;
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+  for (let attempt = 0; attempt < tries; attempt++) {
     signal?.throwIfAborted();
     const budgetKey=`${agentKey(agent)}\0${model}`;
     // With a shared GROQ_KEYS pool groqChat() picks the bearer token per request, so an
@@ -58,7 +68,7 @@ async function request(messages, { tools, json = false, signal, emit, agent = 'm
     // No pool configured -> identical to the original per-account pacing.
     const pacing=poolSize()>0?null:tokenWait(budgetKey,estimateRequestTokens(messages,maxTokens,tools));
     if(pacing){
-      emit?.({type:'activity',agent,model,label:`Scheduling ${agent[0].toUpperCase()+agent.slice(1)}’s next request within its ${pacing.limit.toLocaleString('en-US')} tokens/min allowance. Findings are saved.`,waitUntil:Date.now()+pacing.milliseconds,waitReason:'Provider token allowance',attempt:attempt+1,maxAttempts});
+      emit?.({type:'activity',agent,model,label:`Scheduling ${agent[0].toUpperCase()+agent.slice(1)}’s next request within its ${pacing.limit.toLocaleString('en-US')} tokens/min allowance. Findings are saved.`,waitUntil:Date.now()+pacing.milliseconds,waitReason:'Provider token allowance',attempt:attempt+1,maxAttempts:tries});
       await delay(pacing.milliseconds,signal);
     }
     let response;const requestStarted=Date.now();
@@ -67,7 +77,7 @@ async function request(messages, { tools, json = false, signal, emit, agent = 'm
     } catch (e) {
       recordMetric(emit,agent,model,requestStarted,null,false);
       if (signal?.aborted) throw e;
-      if (attempt === maxAttempts - 1) throw new Error('Groq could not be reached after retries. Your progress is saved.');
+      if (attempt === tries - 1) throw new Error('Groq could not be reached after retries. Your progress is saved.');
       emit?.({ type: 'activity', agent, label: 'Connection interrupted. Retrying Groq…' });
       await delay(1000 * (attempt + 1), signal); continue;
     }
@@ -87,7 +97,7 @@ async function request(messages, { tools, json = false, signal, emit, agent = 'm
     if(response.status===400&&json&&/json_validate_failed|failed to generate json/i.test(`${data.error?.code} ${data.error?.message}`)){
       emit?.({type:'activity',agent,label:'The provider returned malformed JSON. Repairing the specialist response.'});
       if(typeof data.error?.failed_generation==='string'&&data.error.failed_generation.trim())return {role:'assistant',content:data.error.failed_generation};
-      if(attempt<maxAttempts-1){messages=[...messages,{role:'user',content:'Return exactly one valid JSON object in the requested shape. Escape every string correctly. No Markdown fences or commentary.'}];continue;}
+      if(attempt<tries-1){messages=[...messages,{role:'user',content:'Return exactly one valid JSON object in the requested shape. Escape every string correctly. No Markdown fences or commentary.'}];continue;}
     }
     if(response.status===429&&/tokens per day|requests per day|\bTPD\b|\bRPD\b/i.test(data.error?.message||'')){
       const retrySeconds=Number(response.headers.get('retry-after'))||300;
@@ -104,10 +114,10 @@ async function request(messages, { tools, json = false, signal, emit, agent = 'm
       if(!fallbackUsed && fallback!==model){emit?.({type:'activity',agent,label:`${agent[0].toUpperCase()+agent.slice(1)} is switching to the fallback model to fit this research step.`});return completion(messages,{tools,json,signal,emit,agent,maxTokens,modelOverride:fallback,fallbackUsed:true,timeoutMs,maxAttempts});}
       throw new Error('The configured model cannot fit this research step within its account token limits. Choose a compatible model in .env or reduce document size.');
     }
-    if ([429, 500, 502, 503].includes(response.status) && attempt < maxAttempts - 1) {
+    if ([429, 500, 502, 503].includes(response.status) && attempt < tries - 1) {
       const suggested = Number(response.headers.get('retry-after')) || Number(data.error?.message?.match(/try again in ([\d.]+)s/i)?.[1]) || 5 * (attempt + 1);
       const seconds = Math.min(Math.max(suggested + 1, 2), 90);
-      emit?.({ type: 'activity', agent, label: `Groq is busy. Progress is saved; retrying in ${Math.ceil(seconds)}s…`,waitUntil:Date.now()+seconds*1000,waitReason:response.status===429?'Groq rate limit':'Groq service retry',attempt:attempt+1,maxAttempts,model });
+      emit?.({ type: 'activity', agent, label: `Groq is busy. Progress is saved; retrying in ${Math.ceil(seconds)}s…`,waitUntil:Date.now()+seconds*1000,waitReason:response.status===429?'Groq rate limit':'Groq service retry',attempt:attempt+1,maxAttempts:tries,model });
       await delay(seconds * 1000, signal); continue;
     }
     if (response.status === 401) throw new Error(`Groq rejected ${agent}’s API key. Check the matching role key in .env.`);

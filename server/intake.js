@@ -14,6 +14,36 @@ export function supportedIntakeFields(fields,message){
  }
  return patch;
 }
+const numeric=value=>{const match=String(value||'').match(/-?\d+(?:[.,]\d+)?/);return match?Number(match[0].replace(',','.')):null;};
+const sameValue=(a,b)=>{const x=numeric(a),y=numeric(b);return x!==null&&y!==null?x===y:norm(a)===norm(b);};
+// A document conflict is a question the student can answer, never a silent dead
+// end. Every branch persists a reply from Arjun that either confirms a supported
+// correction or states exactly how to resolve the disagreement.
+export function resolveProfileConflict(session,message,emit){
+ const conflicts=Array.isArray(session.profileConflicts)?session.profileConflicts:[];
+ if(!conflicts.length)return false;
+ const conflict=conflicts[0],key=String(conflict.key||'detail');
+ const label={cgpa:'academic score',intake_term:'intake term',funding_need:'funding need',cgpa_scale:'grade scale',target_degree:'target degree'}[key]||key.replaceAll('_',' ');
+ const saved=conflict.profile_value,document=conflict.document_value,source=conflict.source||'your uploaded document';
+ const said=numeric(message);
+ let content,resolved=false;
+ if(said!==null&&sameValue(message,document)){
+  session.profile[conflict.key]=document;
+  session.documentProfileFields||={};session.documentProfileFields[conflict.key]=document;
+  session.profileConflicts=conflicts.filter(item=>item.key!==conflict.key);
+  emit({type:'profile',profile:session.profile});
+  content=`Confirmed. I saved your ${label} as **${document}** because ${source} states “${conflict.quote||document}”. ${session.profileConflicts.length?'One more saved detail still conflicts with your documents.':'Your saved profile and your document now agree.'}`;
+  resolved=true;
+ }else if(said!==null&&sameValue(message,saved)){
+  content=`I kept **${saved}** as your saved ${label}, but ${source} still states **${document}**. To resolve this: replace or remove ${source} in Documents if it is wrong, or reply with the correct value. Research will not start while the two disagree.`;
+ }else if(said!==null){
+  content=`I can replace your ${label} only with a value your document supports. ${source} states **${document}**, and your saved value is **${saved}**. Reply “The correct value is ${document}” if the document is right, or replace ${source} in Documents if it is wrong.`;
+ }else{
+  content=`Your saved ${label} is **${saved}**, but ${source} states **${document}**. To resolve this, reply with the correct value (for example “The correct value is ${document}”), or replace ${source} in Documents. Research starts only after the two agree.`;
+ }
+ emit({type:'message',message:{agent:'arjun',content}});
+ return resolved;
+}
 export async function readIntakeAnswer(session,message,{signal,emit}={}){
  const labeled=labeledProfileFacts(message);
  if(labeled.length)return {profile:supportedIntakeFields(labeled,message),reply:'Thanks, I’ve saved the details you supplied.'};

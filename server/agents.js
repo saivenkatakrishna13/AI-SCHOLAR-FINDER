@@ -3,7 +3,7 @@ import { completion } from './groq.js';
 import { tools, executeTool, relevantText } from './tools.js';
 import {changeProfile,cleanProfile,missingEssentials} from './profile.js';
 import { enrichProfile, stopResearch } from './research.js';
-import {advanceIntake,readIntakeAnswer} from './intake.js';
+import {advanceIntake,readIntakeAnswer,resolveProfileConflict} from './intake.js';
 
 export const ROLES = {
   mira: { name: 'Mira', role: 'Team lead', instruction: 'Coordinate the team, synthesize peer findings, explain next steps and ask the most useful unanswered question. Be warm and direct. Do not repeat another agent’s questions. Never guarantee admission or funding.', tools: [] },
@@ -81,6 +81,12 @@ export async function runAgent(id, task, session, conversation, peerNotes, emit,
     for (const call of response.tool_calls.slice(8)) messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ error: 'Batch limit reached. Continue with a smaller request.' }) });
     if (round === 12) messages.push({ role: 'user', content: 'Tool budget almost used. Save verified results now if applicable, then report what is confirmed and any unresolved gaps. Do not pretend the research is complete.' });
   }
+  // The tool-round budget is exhausted. Say so specifically instead of ending
+  // the turn with only a typing indicator.
+  if(!signal.aborted){
+    const content=`I could not finish this reply: I used all 14 tool rounds for this turn without a final answer. I have not invented any result, and your saved profile and findings are unchanged. Send a narrower question, or use Start research for the full source-checking run.`;
+    emit({type:'message',message:{agent:id,content}});return content;
+  }
   return '';
 }
 export function focusedReply(content,followup){
@@ -89,14 +95,42 @@ export function focusedReply(content,followup){
   return reply+(followup?`\n\n${followup}`:'');
 }
 
+// Every chat turn must end with a reply the student can act on. These helpers
+// turn failed or exhausted model work into a specific persisted answer instead
+// of a silent typing/done stream.
+function turnFailure(error){
+  const reason=String(error?.message||'the model service did not answer').replace(/\s+/g,' ').trim().slice(0,200);
+  const what=/empty response/i.test(reason)?'the model returned an empty reply'
+    :/readable result|could not produce|JSON/i.test(reason)?'the specialist model returned data I could not read'
+    :/rate limit|allowance|429/i.test(reason)?'the model provider is rate limited'
+    :/could not be reached|network|fetch failed|ECONN/i.test(reason)?'the model provider could not be reached'
+    :`the reply failed`;
+  return `I could not produce this answer: ${what} (${reason}). Your message, profile and saved findings are kept. ${/empty response|readable result|JSON/i.test(reason)?'Send your message again to retry this same step.':'Wait a moment and send it again, or check the connection in Settings.'}`;
+}
+const NO_ANSWER='I read your message, but no specialist produced a reply for this turn, so nothing new was saved. Send it again, or check the model connection in Settings. Your saved profile and findings are unchanged.';
 export async function runSwarm(session, history, message, emit, signal) {
+  let answered=0;
+  const answer=event=>{if(event.type==='message')answered++;emit(event);return event;};
+  try{await swarmTurn(session,history,message,answer,signal);}
+  catch(error){
+    if(signal?.aborted||error?.name==='AbortError'||error?.code==='RUN_BUDGET')throw error;
+    answer({type:'message',message:{agent:'mira',content:turnFailure(error)}});
+  }
+  if(!answered)answer({type:'message',message:{agent:'mira',content:NO_ANSWER}});
+}
+async function swarmTurn(session, history, message, emit, signal) {
   if(session.pendingEligibility){await resolveMissing(session,message,emit,signal);return;}
   if(session.intake?.active){
     if(/^(?:stop|cancel|pause|not now)[.!\s]*$/i.test(message.trim())){session.intake=null;session.pendingQuestion=null;if(session.run){session.run.status='paused';session.run.message='Profile collection paused.';emit({type:'run',run:session.run});}emit({type:'message',message:{agent:'arjun',content:'I’ve paused profile collection. Your saved details are still here; click Start research when you’re ready.'}});return;}
     emit({type:'typing',agent:'arjun'});
     const documentReply=session.documents.length&&/upload|resume|transcript|document|marksheet/i.test(message);
     if(documentReply)await enrichProfile(session,emit,signal);
-    if(session.profileConflicts?.length)return;
+    if(session.profileConflicts?.length){
+      // A saved value that contradicts an uploaded document needs a real answer,
+      // not an early return that leaves the student with typing and done.
+      if(resolveProfileConflict(session,message,emit)&&advanceIntake(session,emit))session.autoResearch={resume:false};
+      return;
+    }
     const answer=documentReply&&/^I uploaded /i.test(message)?{profile:{},reply:''}:await readIntakeAnswer(session,message,{signal,emit});signal.throwIfAborted();
     if(changeProfile(session,answer.profile))emit({type:'research_reset',reason:'Arjun saved your supplied profile details.'});
     emit({type:'profile',profile:session.profile});

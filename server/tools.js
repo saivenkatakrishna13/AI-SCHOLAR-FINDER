@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { access } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
-import { completion, agentKey } from './groq.js';
+import { completion, agentKey, agentReady } from './groq.js';
 const python = () => process.env.PYTHON_PATH || '.venv/bin/python';
 const root = path.resolve(import.meta.dirname, '..');
 export async function scraperReady() { try { await access(path.resolve(root, python()), constants.X_OK); const health = await worker('health', {}, AbortSignal.timeout(5000)); return !!health.ready; } catch { return false; } }
@@ -76,7 +76,9 @@ export async function executeTool(name, args, session, emit, agent, signal,{sear
       try{injectFailure(session,'search',emit,agent);return finishSearch(await searchWorker(name,args,signal));}
       catch(e){if(signal.aborted)throw e;independentFailed=true;emit({type:'activity',agent,label:'Independent search is unavailable. Trying Groq live search while keeping the saved evidence.'});}
     }
-    if (agentKey(agent)) {
+    // A shared GROQ_KEYS pool is a usable credential for search too; keying this
+    // on the per-role env var skipped the fallback in pool-only mode.
+    if (agentReady(agent)) {
       try {
         injectFailure(session,'search',emit,agent);
         emit({type:'activity',agent,label:`${agent === 'sage'?'Sage':'Nova'} is using Groq live browser search.`});

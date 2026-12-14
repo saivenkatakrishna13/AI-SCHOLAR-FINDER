@@ -4,14 +4,19 @@
 const DEFAULT_COOLDOWN_MS = 60_000; // used when a 429 carries no Retry-After header
 const MAX_WAIT_MS = 5_000;          // longest single wait while every key is cooling down
 export const POOL_WAIT_BUDGET_MS = 30_000; // whole-request wait budget; a request can never hang on cooldowns
+// One provider call per credential at a time keeps concurrency bounded by the
+// number of real credentials instead of letting a burst stampede one account.
+const MAX_INFLIGHT_PER_KEY = 1;
 
-const state = { cursor: 0, cooldowns: new Map(), uses: [] };
+const state = { cursor: 0, cooldowns: new Map(), uses: [], inFlight: new Map() };
 
 export function poolKeys() {
-  return String(process.env.GROQ_KEYS || '')
+  // A repeated credential is one account: counting it twice would multiply
+  // retries and rotate back onto the same cooling key.
+  return [...new Set(String(process.env.GROQ_KEYS || '')
     .split(',')
     .map((key) => key.trim().replace(/^['"]|['"]$/g, ''))
-    .filter(Boolean);
+    .filter(Boolean))];
 }
 export const poolSize = () => poolKeys().length;
 export const poolEnabled = () => poolSize() > 0;
@@ -25,37 +30,49 @@ function sleep(ms, signal) {
   });
 }
 
-// Round-robin over the pool, skipping keys that are cooling down.
-// Returns null when no shared pool is configured (caller falls back to its own key).
+// Round-robin over the pool, skipping keys that are cooling down or already
+// serving another call. Returns null when no shared pool is configured
+// (caller falls back to its own key).
 export async function acquireKey({ signal, deadline } = {}) {
   const keys = poolKeys();
   if (!keys.length) return null;
+  signal?.throwIfAborted?.();
   const limit = deadline || Date.now() + POOL_WAIT_BUDGET_MS;
-  let waited = 0;
   for (;;) {
     const now = Date.now();
     for (let probe = 0; probe < keys.length; probe++) {
       const index = (state.cursor + probe) % keys.length;
       const until = state.cooldowns.get(index);
-      if (until === undefined || until <= now) {
+      if ((until === undefined || until <= now) && (state.inFlight.get(index) || 0) < MAX_INFLIGHT_PER_KEY) {
         if (until !== undefined) state.cooldowns.delete(index);
         state.cursor = (index + 1) % keys.length;
         state.uses[index] = (state.uses[index] || 0) + 1;
-        return { key: keys[index], index, count: keys.length };
+        state.inFlight.set(index, (state.inFlight.get(index) || 0) + 1);
+        return { key: keys[index], index, count: keys.length, reserved: true };
       }
     }
-    // Every key is cooling down: wait for the earliest one, at most MAX_WAIT_MS, then retry.
-    const earliest = Math.min(...state.cooldowns.values());
-    const wait = Math.min(Math.max(earliest - Date.now(), 1), MAX_WAIT_MS, Math.max(limit - Date.now(), 0) || 1);
-    if (Date.now() + wait > limit) {
-      const index = [...state.cooldowns.entries()].sort((a, b) => a[1] - b[1])[0][0];
+    // Every key is cooling down or busy. Wait briefly, but never past the deadline.
+    const cooling = [...state.cooldowns.values()].filter((until) => until > now);
+    const earliest = cooling.length ? Math.min(...cooling) : now + 40;
+    if (Date.now() >= limit) {
+      // Out of wait budget: hand back the least-cooled key so the provider's own
+      // 429/error reaches the caller instead of a silent hang.
+      const index = [...keys.keys()].sort((a, b) => (state.cooldowns.get(a) || 0) - (state.cooldowns.get(b) || 0))[0];
       state.cursor = (index + 1) % keys.length;
       state.uses[index] = (state.uses[index] || 0) + 1;
-      return { key: keys[index], index, count: keys.length };
+      return { key: keys[index], index, count: keys.length, reserved: false };
     }
-    waited += wait;
+    const wait = Math.min(Math.max(earliest - Date.now(), 1), MAX_WAIT_MS, Math.max(limit - Date.now(), 1));
     await sleep(wait, signal);
   }
+}
+
+// Return a reserved slot once its provider call has settled.
+export function releaseKey(index, reserved = true) {
+  if (!reserved || index === null || index === undefined) return;
+  const current = state.inFlight.get(index) || 0;
+  if (current <= 1) state.inFlight.delete(index);
+  else state.inFlight.set(index, current - 1);
 }
 
 // Mark a key as rate-limited until the provider's Retry-After time (default 60s).
@@ -73,6 +90,7 @@ export function poolStats() {
     size: keys.length,
     cursor: state.cursor,
     uses: keys.map((_, index) => state.uses[index] || 0),
+    inFlight: keys.map((_, index) => state.inFlight.get(index) || 0),
     coolingDownMs: keys.map((_, index) => Math.max(0, (state.cooldowns.get(index) || 0) - now)),
   };
 }
@@ -81,4 +99,5 @@ export function resetPool() {
   state.cursor = 0;
   state.cooldowns.clear();
   state.uses.length = 0;
+  state.inFlight.clear();
 }

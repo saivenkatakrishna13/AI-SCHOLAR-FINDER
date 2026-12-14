@@ -79,7 +79,11 @@ export async function deepenReview(candidate,previous,session,emit,signal,{execu
   const used=new Set(previous.detail_page_urls||[]);
   const relevantPool=new Map([...pool].filter(([,p])=>{const years=[...p.url.matchAll(/(?:^|[^\d])(20\d{2})(?!\d)/g)].map(m=>Number(m[1]));return !years.length||Math.max(...years)>=new Date().getUTCFullYear();}));
   const freshPool=new Map([...relevantPool].filter(([url])=>!used.has(url)));
-  const selected=selectSupportingPages(retry>1&&freshPool.size?freshPool:relevantPool,candidate,session.researchBrief?.level,primary.url,plan.map(p=>p.topic));
+  // Repair topics come from the pipeline's own evidence coverage. Deriving the
+  // selection only from the plan can drop a requested field (for example an
+  // application page linked from the programme page), so both are combined.
+  const repairable=[...new Set([...(topics||[]),...plan.map(p=>p.topic)])];
+  const selected=selectSupportingPages(retry>1&&freshPool.size?freshPool:relevantPool,candidate,session.researchBrief?.level,primary.url,repairable);
   const pages=[{...primary,topic:'all'},...(provider?[{...provider,topic:'all'}]:[])];
   // Previously verified supporting pages are still relevant on a gap-only retry.
   // Include their actual text so retained details can be independently checked again.
