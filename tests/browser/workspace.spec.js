@@ -235,3 +235,32 @@ test('starting with an incomplete profile opens Arjun intake in chat instead of 
  await page.goto('/app');await page.getByRole('button',{name:'Start scholarship research',exact:true}).click();await expect.poll(()=>requested?.mode).toBe('research');await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.locator('.run-strip strong')).toHaveText('A little more context is needed');
  await page.getByRole('textbox',{name:'Message your team'}).fill('B.Sc Biology');await page.getByRole('button',{name:'Send message',exact:true}).click();await expect(page.locator('#message-intake-next')).toContainText('Arjun');await expect(page.locator('#message-intake-next')).toContainText('What degree and subject');
 });
+test('a stopped API turns an upload failure into a connection message a student can retry',async({page})=>{
+ await isolate(page);let attempts=0;
+ await page.route('**/api/documents',route=>{
+  attempts++;
+  if(attempts===1)return route.abort('connectionrefused');
+  return route.fulfill({status:400,json:{error:'scan.pdf could not be read. Upload a valid, text-based PDF, DOCX or TXT file.'}});
+ });
+ await page.goto('/app');
+ const input=page.locator('.app-shell>input[type=file]');
+ const file={name:'scan.pdf',mimeType:'application/pdf',buffer:Buffer.from('not a valid PDF')};
+ await input.setInputFiles(file);
+ await expect(page.getByRole('alert')).toContainText('Cannot reach the research server');
+ await expect(page.getByRole('alert')).toContainText('try again');
+ await expect(page.getByRole('alert')).not.toContainText('JSON');
+ await input.setInputFiles(file);
+ await expect(page.getByRole('alert')).toContainText('could not be read');
+ expect(attempts).toBe(2);
+});
+test('an empty non-JSON proxy response is reported as a connection error, not a parse error',async({page})=>{
+ await isolate(page);let attempts=0;
+ await page.route('**/api/documents',route=>{attempts++;return route.fulfill({status:500,body:''});});
+ await page.goto('/app');
+ const input=page.locator('.app-shell>input[type=file]');
+ await input.setInputFiles({name:'scan.pdf',mimeType:'application/pdf',buffer:Buffer.from('not a valid PDF')});
+ await expect(page.getByRole('alert')).toContainText('Cannot reach the research server');
+ await expect(page.getByRole('alert')).not.toContainText('Unexpected end of JSON input');
+ await expect(page.getByRole('textbox',{name:'Message your team'})).toBeEnabled();
+ expect(attempts).toBe(1);
+});

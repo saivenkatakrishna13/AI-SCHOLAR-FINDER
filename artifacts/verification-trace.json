@@ -1,0 +1,157 @@
+{
+  "checkedAt": "2026-12-14T17:53:42.685Z",
+  "liveProviders": true,
+  "fictionalStudentOnly": true,
+  "isolatedStorage": true,
+  "credentialsLogRedacted": true,
+  "boundMs": 150000,
+  "elapsedMs": 150271,
+  "marks": {
+    "firstLead": 9861,
+    "firstReviewed": 124623,
+    "firstVerified": 138956,
+    "firstRecommendation": null,
+    "summary": null
+  },
+  "visibleAtBound": {
+    "leads": 10,
+    "reviewed": 4,
+    "verified": 1,
+    "recommended": 0,
+    "stage": "verify",
+    "status": "running"
+  },
+  "finished": false,
+  "perCandidate": [
+    {
+      "url": "https://www.uoguelph.ca/programs/msc-computer-science",
+      "state": "ineligible",
+      "checked": true,
+      "spentMs": 12373,
+      "timing": {
+        "officialReadMs": 4263,
+        "detailReadMs": 3262,
+        "extractionMs": 1692,
+        "criticMs": 3118,
+        "waitBeforeLastCheckMs": 100415
+      }
+    },
+    {
+      "url": "https://www.sfu.ca/fas/study/future-graduates/apply/computing-science.html",
+      "state": "partial",
+      "checked": true,
+      "spentMs": 7740,
+      "timing": {
+        "officialReadMs": 2637,
+        "detailReadMs": 2735,
+        "extractionMs": 1673,
+        "waitBeforeLastCheckMs": 107174
+      }
+    },
+    {
+      "url": "https://www.ualberta.ca/en/computing-science/graduate-studies/programs-and-admissions/applications-and-admissions/index.html",
+      "state": "partial",
+      "checked": true,
+      "spentMs": 10824,
+      "timing": {
+        "waitBeforeLastCheckMs": 0
+      }
+    },
+    {
+      "url": "https://www.cs.mcgill.ca/academic/graduate/admission-/",
+      "state": "partial",
+      "checked": true,
+      "spentMs": 18415,
+      "timing": {
+        "officialReadMs": 6271,
+        "detailReadMs": 5003,
+        "extractionMs": 1988,
+        "waitBeforeLastCheckMs": 81639
+      }
+    },
+    {
+      "url": "https://www.csd.uwo.ca/graduate/future/admission.html",
+      "state": "valid",
+      "checked": true,
+      "spentMs": 12496,
+      "timing": {
+        "officialReadMs": 2841,
+        "detailReadMs": 5003,
+        "extractionMs": 1546,
+        "criticMs": 3068,
+        "waitBeforeLastCheckMs": 62467
+      }
+    },
+    {
+      "url": "https://www.cs.ubc.ca/students/grad/admissions",
+      "state": "partial",
+      "checked": true,
+      "spentMs": 11100,
+      "timing": {
+        "officialReadMs": 4068,
+        "detailReadMs": 2077,
+        "extractionMs": 2633,
+        "criticMs": 1830,
+        "waitBeforeLastCheckMs": 64071
+      }
+    },
+    {
+      "url": "https://www.cs.queensu.ca/apply/graduate.php",
+      "state": "valid",
+      "checked": true,
+      "spentMs": 11348,
+      "timing": {
+        "officialReadMs": 6991,
+        "detailReadMs": 0,
+        "extractionMs": 1538,
+        "criticMs": 2776,
+        "waitBeforeLastCheckMs": 46878
+      }
+    },
+    {
+      "url": "https://sshrc-crsh.canada.ca/en/funding/opportunities/canada-graduate-research-scholarships/masters-program.aspx",
+      "state": "ineligible",
+      "checked": true,
+      "spentMs": 9189,
+      "timing": {
+        "officialReadMs": 2842,
+        "detailReadMs": 2287,
+        "extractionMs": 1501,
+        "criticMs": 1910,
+        "waitBeforeLastCheckMs": 48106
+      }
+    },
+    {
+      "url": "https://www.mcgill.ca/gps/funding/opportunities/masters",
+      "state": "partial",
+      "checked": true,
+      "spentMs": 9876,
+      "timing": {
+        "officialReadMs": 6417,
+        "detailReadMs": 1205,
+        "extractionMs": 1224,
+        "waitBeforeLastCheckMs": 42756
+      }
+    },
+    {
+      "url": "https://www.international.gc.ca/education/scholarships-bourses.aspx?lang=eng",
+      "state": "partial",
+      "checked": true,
+      "spentMs": 14945,
+      "timing": {
+        "waitBeforeLastCheckMs": 0
+      }
+    }
+  ],
+  "totals": {
+    "candidates": 10,
+    "checked": 10,
+    "officialReadMs": 36330,
+    "detailReadMs": 21572,
+    "extractionMs": 13795,
+    "criticMs": 12702
+  },
+  "summarySample": null,
+  "note": "Live provider timings from the port 3002 smoke run with the early-promotion fix. Not comparable to the deterministic simulated timings in the backend regression tests.",
+  "sequencing": "Candidates are checked one at a time in discovery order. The wait before a later candidate’s check is the time spent on earlier candidates, which is why the first supported match can arrive late."
+}

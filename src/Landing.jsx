@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useSyncExternalStore} from 'react';
-import {ArrowDown,ArrowRight,ArrowUpRight,Check,Sun,Moon} from 'lucide-react';
+import {ArrowDown,ArrowRight,ArrowUpRight,Check,Sun,Moon,BookOpen} from 'lucide-react';
 import {AGENTS} from './agents';
 import {getAgentSceneSnapshot,subscribeAgentScene} from './agentEvents';
 import useThreeScene from './useThreeScene';
@@ -13,16 +13,21 @@ const descriptions = {
   leo:'Drafts a statement of purpose for a recommended match. Yours to review, never auto-submitted.',
 };
 const journey = [
-  ['Your story','Share your documents and profiles. Arjun asks about the details still missing.'],
-  ['Your possibilities','A researched shortlist with funding, deadlines, eligibility and official sources.'],
-  ['Your next step','A draft application, ready for your edits. Save your findings and return at any time.'],
+  ['What can I apply for?','Share the profile you already have. The team searches real programmes instead of guessing names.'],
+  ['Why does it fit me?','Each card shows the funding, the intake and one specific reason, with the passage it came from.'],
+  ['What do I do next?','Open the official page, answer the one open eligibility question, or start a draft in your own words.'],
 ];
+
+function savedWorkspace(){
+  try{const state=JSON.parse(localStorage.getItem('tetranoodle.workspace.v1')||'{}');return /^[a-zA-Z0-9-]{12,80}$/.test(state.sessionId||'')?state.sessionId:null;}catch{return null;}
+}
 
 export default function Landing({appearanceControls,onLaunch,scrollPosition}) {
   const root=useRef(null),canvas=useRef(null),tags=useRef(null);
   const {dark,toggleAppearance}=appearanceControls;
   const sceneStatus=useThreeScene({root,canvas,tags,dark});
   const live=useSyncExternalStore(subscribeAgentScene,getAgentSceneSnapshot);
+  const workspace=savedWorkspace();
   useEffect(()=>{
     const element=root.current; element.scrollTop=scrollPosition.current;
     element.querySelector('h1')?.focus({preventScroll:true});
@@ -58,10 +63,16 @@ export default function Landing({appearanceControls,onLaunch,scrollPosition}) {
   };
   const untilt=event=>{event.currentTarget.style.setProperty('--tilt-x','0deg');event.currentTarget.style.setProperty('--tilt-y','0deg');};
   const launchUrl=`/app${window.location.search}`;
+  const reopenUrl=workspace?`/app?workspace=${workspace}`:null;
   return <main ref={root} className="scholar-landing" data-theme={dark?'dark':'light'} data-scene={sceneStatus} aria-label="ScholarX introduction">
     <a className="landing-skip" href="#landing-launch">Skip to launch</a>
     <div className="landing-scene" aria-hidden="true">
-      <div className="landing-scene-fallback"><span/><span/><span/></div>
+      <div className="landing-scene-fallback" data-stack="">
+        <div className="stack-shadow"/>
+        <div className="stack-card stack-excerpt"><span>OFFICIAL SOURCE · EXCERPT</span><i/><i/><i/><b>“The award covers full tuition for the 2027 intake.”</b></div>
+        <div className="stack-card stack-shortlist"><span>SHORTLIST · 10 FOUND</span><i/><i/><i/></div>
+        <div className="stack-card stack-profile"><span>STUDENT PROFILE</span><em>A</em><b>Fictional applicant</b><i/><i/></div>
+      </div>
       <canvas ref={canvas} className="landing-canvas"/>
       <div ref={tags} className="landing-tags"/>
     </div>
@@ -70,25 +81,29 @@ export default function Landing({appearanceControls,onLaunch,scrollPosition}) {
       <nav aria-label="Introduction navigation">
         <a className="landing-nav-story" href="#landing-agents">The team</a>
         <button className="landing-icon" aria-label={dark?'Switch to light mode':'Switch to dark mode'} onClick={toggleAppearance}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button>
+        {reopenUrl&&<a className="landing-nav-reopen" href={reopenUrl} onClick={onLaunch}>My workspace</a>}
         <a className="landing-btn landing-nav-launch" href={launchUrl} onClick={onLaunch}>Launch app <ArrowUpRight size={15}/></a>
       </nav>
     </header>
 
     <section className="landing-section landing-hero" aria-labelledby="landing-title">
       <div className="landing-hero-copy">
-        <div className="landing-eyebrow"><span/> YOUR NEXT CHAPTER</div>
-        <h1 id="landing-title" tabIndex={-1}>Scholarships,<br/><em>sourced.</em><br/>Not guessed.</h1>
-        <p className="landing-lead">Upload your resume and marksheet. A swarm of AI agents researches real universities and scholarships, checks official sources, and drafts your application while you watch.</p>
-        <div className="landing-actions"><a className="landing-btn" href={launchUrl} onClick={onLaunch}>Meet your team <ArrowRight size={17}/></a><a className="landing-text-link" href="#landing-agents">How it works <ArrowDown size={15}/></a></div>
-        <div className="landing-trust"><span><Check size={12}/> Real opportunities</span><span><Check size={12}/> Official sources</span></div>
+        <div className="landing-eyebrow"><span/> SCHOLARSHIP RESEARCH, WITH EVIDENCE</div>
+        <h1 id="landing-title" tabIndex={-1}>Find scholarships that <em>fit your plans.</em></h1>
+        <p className="landing-lead">Start with what you already have. Five research agents find real programmes, read the official pages, and show you the funding, the deadline and what is still unconfirmed.</p>
+        <div className="landing-actions">
+          <a className="landing-btn" href={launchUrl} onClick={onLaunch}>Start my search <ArrowRight size={17}/></a>
+          {reopenUrl?<a className="landing-text-link landing-reopen" href={reopenUrl} onClick={onLaunch}><BookOpen size={15}/>Reopen my workspace</a>:<a className="landing-text-link" href="#landing-agents">How it works <ArrowDown size={15}/></a>}
+        </div>
+        <div className="landing-trust"><span><Check size={12}/> Official sources</span><span><Check size={12}/> Funding shown with its evidence</span><span><Check size={12}/> Nothing submitted for you</span></div>
       </div>
-      <div className="landing-scene-caption"><span className="landing-scene-dot"/>{live.status==='running'?'Your research team is working':live.status==='interrupted'?'Findings saved · research interrupted':'Five specialists. One shared direction.'}<small>{live.status==='running'?'Live workspace activity':'An illustration of your agent team'}</small></div>
-      <a className="landing-scroll" href="#landing-agents">EXPLORE THE POSSIBILITIES <ArrowDown size={14}/></a>
+      <div className="landing-scene-caption"><span className="landing-scene-dot"/>{live.status==='running'?'Your research team is working':live.status==='interrupted'?'Findings saved · research interrupted':'Your profile · shortlist · official excerpt'}<small>{live.status==='running'?'Live workspace activity':'Three layers of one decision'}</small></div>
+      <a className="landing-scroll" href="#landing-agents">SEE HOW THE RESEARCH WORKS <ArrowDown size={14}/></a>
     </section>
 
     <section id="landing-agents" className="landing-section landing-team" aria-labelledby="landing-team-title">
       <div className="landing-eyebrow landing-reveal">01 / YOUR TEAM</div>
-      <h2 id="landing-team-title" className="landing-reveal">A swarm, <em>not a chatbot.</em></h2>
+      <h2 id="landing-team-title" className="landing-reveal">Five specialists. <em>One direction.</em></h2>
       <p className="landing-lead landing-reveal">Each agent has one job and passes its findings to the next. At the centre of it all is you.</p>
       <div className="landing-grid">{AGENTS.map((agent,i)=><article key={agent.id} className="landing-card landing-agent-card landing-reveal" onPointerMove={tilt} onPointerLeave={untilt}>
         <div className="landing-card-top"><span className="landing-avatar">{agent.initial}</span><span className="landing-index">0{i+1}</span></div>
@@ -97,8 +112,8 @@ export default function Landing({appearanceControls,onLaunch,scrollPosition}) {
     </section>
 
     <section className="landing-section landing-journey" aria-labelledby="landing-journey-title">
-      <div className="landing-eyebrow landing-reveal">02 / THE JOURNEY</div>
-      <h2 id="landing-journey-title" className="landing-reveal">From “where do I start?”<br/><em>to a shortlist.</em></h2>
+      <div className="landing-eyebrow landing-reveal">02 / THE DECISION</div>
+      <h2 id="landing-journey-title" className="landing-reveal">From “what can I apply for?”<br/><em>to what to do next.</em></h2>
       <div className="landing-steps">{journey.map(([title,copy],i)=><article key={title} className="landing-card landing-reveal" onPointerMove={tilt} onPointerLeave={untilt}><div className="landing-step-number">0{i+1}<ArrowUpRight size={18}/></div><h3>{title}</h3><p>{copy}</p></article>)}</div>
     </section>
 
@@ -119,7 +134,7 @@ export default function Landing({appearanceControls,onLaunch,scrollPosition}) {
 
     <section id="landing-launch" className="landing-section landing-launch" aria-labelledby="landing-launch-title">
       <div className="landing-eyebrow landing-reveal">YOUR FUTURE IS STILL UNWRITTEN</div>
-      <h2 id="landing-launch-title" className="landing-reveal">Find a future you didn’t<br/>know was <em>possible.</em></h2>
+      <h2 id="landing-launch-title" className="landing-reveal">Your next step is<br/><em>closer than you think.</em></h2>
       <p className="landing-lead landing-reveal">Real opportunities. Official sources. Your agents are ready.</p>
       <div className="landing-reveal"><a className="landing-btn" href={launchUrl} onClick={onLaunch}>Start with ScholarX <ArrowUpRight size={17}/></a></div>
     </section>

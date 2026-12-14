@@ -251,9 +251,13 @@ async function readSource(url, session, emit, signal) {
   const result=await executeTool('read_page',{url},session,emit,'sage',signal);
   return session.evidence.get(url)||result;
 }
-export async function reviewCandidate(candidate, session, emit, signal) {
+export async function reviewCandidate(candidate, session, emit, signal, timings = null) {
+  // Optional, additive timing for the verification trace. It never changes a
+  // decision and is only read by the smoke script and the pipeline receipts.
+  const mark = (key, since) => { if (timings) timings[key] = (timings[key] || 0) + Math.max(0, Date.now() - since); };
   const pages=[];
   let primary;
+  const officialReadAt=Date.now();
   try{primary=await readSource(candidate.url,session,emit,signal);}catch(error){
     if(signal.aborted)throw error;
     session.sourceRecoveryPending=true;
@@ -264,6 +268,7 @@ export async function reviewCandidate(candidate, session, emit, signal) {
     candidate.url=picked.url;primary=await readSource(candidate.url,session,emit,signal);
   }
   primary=await resolveOfficialSource(candidate,primary,session,emit,signal);
+  mark('officialReadMs',officialReadAt);
   if(!primary){label(emit,'sage',`No official provider page was established for ${candidate.name}. Aggregator claims will not be extracted.`);return null;}
   candidate.url=primary.url;session.evidence.set(primary.url,primary);
   pages.push(primary);
@@ -272,9 +277,13 @@ export async function reviewCandidate(candidate, session, emit, signal) {
   const extras=unique(urls).filter(l=>sameProvider(l.url,primary.url)).slice(0,2);
   // Optional detail pages must not consume the entire 45-second candidate
   // window before the already fetched primary page can be reviewed.
+  const detailReadAt=Date.now();
   const supporting=await Promise.allSettled(extras.map(link=>withinBudget(child=>readSource(link.url,session,emit,child),5000,signal)));
+  mark('detailReadMs',detailReadAt);
   for(const result of supporting){if(result.status==='fulfilled')pages.push(result.value);else{if(signal.aborted)throw result.reason;label(emit,'sage','A detail page was unavailable. Keeping its claims unconfirmed.');}}
+  const extractionAt=Date.now();
   const review=await structured('sage',reviewPrompt,{student:session.profile,additional_student_answers:session.eligibilityAnswers||{},research_brief:session.researchBrief,student_enrichment:session.enrichment?{skills:(session.enrichment.skills||[]).slice(0,12).map(s=>String(s).slice(0,80)),caveat:'Public repository metadata does not prove proficiency or admissions prerequisites.'}:null,candidate,pages:pages.map((p,i)=>({url:p.url,title:p.title,text:i===0?candidateExcerpt(p.text,candidate.name,2800):focusedExcerpt(p.text,'all',Math.floor(1600/Math.max(1,pages.length-1)))}))},{signal,emit,maxTokens:1400,modelOverride:process.env.GROQ_EXTRACTION_MODEL||'openai/gpt-oss-20b'});
+  mark('extractionMs',extractionAt);
   // A focused second opinion recovers from confusing 'unfunded program' with 'not an opportunity'.
   if (!validateReview(candidate,review,session.evidence,session.researchBrief)) {
     const identityCheck=await structured('sage','Classify this PRIMARY SOURCE, independently of funding. Return {source_kind:"degree_program|scholarship|directory|unrelated",publisher_is_official:boolean,official_reason:string,name,identity:{value,quote,url}}. A university page describing admission to a specific bachelor, master, doctorate or other requested degree IS a degree_program and official, even when there is no scholarship. Official means owned by the university, government, funder, or official DAAD directory. Broad portals are directories. Copy the exact URL and a verbatim 20-180 character excerpt naming the program/award. Do NOT infer a named award from general funding text.',{candidate,page:{url:primary.url,title:primary.title,text:candidateExcerpt(primary.text,candidate.name,2800)}},{signal,emit,maxTokens:1100});
@@ -385,23 +394,42 @@ function pipelineDependencies(session,emit){
     // the ranked shortlist and Leo's draft instead of repeatedly auditing a
     // weak tenth lead.
     auditPriority:()=>rankOpportunities(session.opportunities).slice(0,5).map(o=>o.url),
-    // Field repair must reach a suitable programme whose funding or intake
+        // Field repair must reach a suitable programme whose funding or intake
     // evidence is one linked page away. Recommending first would exclude it,
     // so every reviewed, not-excluded candidate is a repair target until its
     // own official pages supply the missing evidence.
     priority:()=>repairPriority(session),
     auditedEnough:()=>session.opportunities.filter(o=>o.integrity_checked).length>=5,
-    priority:()=>rankOpportunities(session.opportunities).filter(o=>o.recommended).slice(0,5).map(o=>o.url),
+    // Publish a verified recommendation as soon as its own source checks pass.
+    // The final ranking still runs at the rank stage; this only stops a fast,
+    // well-supported candidate from waiting behind slower source reads.
+    promote:()=>{
+      const published=rankOpportunities(session.opportunities);
+      const previous=(session.run.topFiveIds||[]).join('|');
+      session.opportunities=published;
+      session.run.topFiveIds=published.filter(o=>o.recommended).map(o=>o.id);
+      emit({type:'opportunities',opportunities:session.opportunities});
+      if(session.run.topFiveIds.length&&session.run.topFiveIds.join('|')!==previous){
+        session.run.shortlistReadyAt||=Date.now();
+        emit({type:'run',run:session.run});
+      }
+      save();
+      return session.run.topFiveIds.length;
+    },
     check:async(candidate,receipt,signal,mode='full')=>{
       let item=session.opportunities.find(o=>sourceKey(o.url)===sourceKey(receipt.officialUrl||candidate.url));
+      receipt.timing||={};
       try{
         if(!receipt.basicDone){
-          item=await reviewCandidate({...candidate},session,emit,signal);signal.throwIfAborted();receipt.basicDone=true;
+          item=await reviewCandidate({...candidate},session,emit,signal,receipt.timing);signal.throwIfAborted();
+          receipt.basicDone=true;
           if(item){receipt.officialUrl=item.url;replace(item);}save();
         }
         if(!item)return {state:'partial',reason:'The official source did not establish this specific opportunity. No source claims were invented.'};
         if(mode==='initial')return {state:'partial',reason:'Source extracted; independent critic check pending.'};
+        const criticAt=Date.now();
         await auditPack(session,emit,signal,[item.id],{agent:'sage',rank:false});signal.throwIfAborted();
+        receipt.timing.criticMs=(receipt.timing.criticMs||0)+Math.max(0,Date.now()-criticAt);
         item=session.opportunities.find(o=>sourceKey(o.url)===sourceKey(receipt.officialUrl||item.url));
         if(!item)return {state:'partial',reason:'The source identity could not be independently established.'};
         if(mode==='audit')return {state:item.eligibility==='not_eligible'||item.preference_mismatch||item.deadline_state==='expired'?'ineligible':'valid',reason:null};
@@ -414,7 +442,9 @@ function pipelineDependencies(session,emit){
           original.review=await deepenReview(original.candidate,original.review,session,emit,signal,{topics,retry:Math.max(...topics.map(k=>receipt.fieldAttempts[k]))});signal.throwIfAborted();
           const next=validateReview(original.candidate,original.review,session.evidence,session.researchBrief);
           if(next){next.id=item.id;replace(next);}
+          const criticAt=Date.now();
           await auditPack(session,emit,signal,[item.id],{agent:'sage',rank:false});signal.throwIfAborted();
+          receipt.timing.criticMs=(receipt.timing.criticMs||0)+Math.max(0,Date.now()-criticAt);
           item=session.opportunities.find(o=>sourceKey(o.url)===sourceKey(receipt.officialUrl||item.url));if(!item)break;
         }
         if(!item)return {state:'partial',reason:'Official evidence remains incomplete.'};

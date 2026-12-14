@@ -1,6 +1,6 @@
-// Keep the dynamically loaded landing bundle limited to its actual Three APIs.
+// Keep the dynamically loaded landing bundle limited to the Three APIs the
+// document stack actually uses.
 export {
-  WebGLRenderer,Scene,PerspectiveCamera,Color,Group,Mesh,MeshBasicMaterial,
-  IcosahedronGeometry,SphereGeometry,TorusGeometry,OctahedronGeometry,
-  BufferGeometry,BufferAttribute,Line,LineBasicMaterial,Points,PointsMaterial,Vector3,
+  WebGLRenderer,Scene,PerspectiveCamera,Group,Mesh,MeshBasicMaterial,Color,Vector3,
+  BoxGeometry,PlaneGeometry,CanvasTexture,
 } from 'three';

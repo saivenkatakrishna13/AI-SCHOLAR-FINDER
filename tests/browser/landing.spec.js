@@ -10,9 +10,10 @@ async function fixture(page,{events=[]}={}){
 
 test('landing is first, uses the supplied sections, and never starts research',async({page})=>{
  const errors=[],requests=[];page.on('pageerror',error=>errors.push(error.message));page.on('request',request=>{if(request.url().includes('/api/'))requests.push(request.url());});
- await page.goto('/');await expect(page.getByRole('heading',{name:'Scholarships, sourced. Not guessed.'})).toBeVisible();
+ await page.goto('/');await expect(page.getByRole('heading',{name:'Find scholarships that fit your plans.'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Start my search',exact:true})).toBeVisible();
  await expect(page.locator('.landing-agent-card')).toHaveCount(5);await expect(page.getByRole('region',{name:'Example failure recovery workflow'})).toBeAttached();
- await page.getByRole('link',{name:'How it works',exact:true}).click();await expect(page.getByRole('heading',{name:'A swarm, not a chatbot.'})).toBeInViewport();
+ await page.getByRole('link',{name:'How it works',exact:true}).click();await expect(page.getByRole('heading',{name:'Five specialists. One direction.'})).toBeInViewport();
  expect(requests).toEqual([]);expect(errors).toEqual([]);
  await page.emulateMedia({colorScheme:'dark'});
  await page.getByRole('button',{name:'Switch to dark mode',exact:true}).click();
@@ -33,7 +34,7 @@ test('launch and Home preserve workspace, unsent chat, tabs, resume research, an
  await page.getByRole('textbox',{name:'Message your team'}).fill('Keep this unsent question.');
  await page.getByRole('link',{name:'Home',exact:true}).click();await expect(page).toHaveURL(new RegExp(`/\\?workspace=${id}$`));
  await expect(page.locator('.scholar-landing')).toBeVisible();await expect(page.getByRole('textbox',{name:'Message your team'})).not.toBeVisible();
- await page.getByRole('link',{name:'Meet your team',exact:true}).click();await expect(page.getByRole('textbox',{name:'Message your team'})).toHaveValue('Keep this unsent question.');
+ await page.getByRole('link',{name:'Start my search',exact:true}).click();await expect(page.getByRole('textbox',{name:'Message your team'})).toHaveValue('Keep this unsent question.');
  await page.getByRole('button',{name:'Documents',exact:true}).click();await expect(page.getByText('fictional-resume.txt',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Matches',exact:true}).click();await expect(page.getByRole('heading',{name:'Your next possibilities',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Applications',exact:true}).click();await expect(page.locator('.application-paper')).toContainText('A fictional UI validation draft.');
@@ -44,17 +45,17 @@ test('launch and Home preserve workspace, unsent chat, tabs, resume research, an
 
 test('Three scene animates, disposes tags and context on launch, and can be entered again',async({page})=>{
  await fixture(page);await page.goto(`/?workspace=${id}`);await expect(page.locator('.scholar-landing')).toHaveAttribute('data-scene','webgl');
- await expect(page.locator('.landing-tag')).toHaveCount(5);
+ await expect(page.locator('.landing-stack-label')).toHaveCount(3);
  const canvas=page.locator('.landing-canvas');const initial=Number(await canvas.getAttribute('data-frames'));
  await expect.poll(async()=>Number(await canvas.getAttribute('data-frames'))).toBeGreaterThan(initial+2);
  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));});
  const hiddenFrames=await canvas.getAttribute('data-frames');await page.waitForTimeout(160);expect(await canvas.getAttribute('data-frames')).toBe(hiddenFrames);
  await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});await expect.poll(async()=>Number(await canvas.getAttribute('data-frames'))).toBeGreaterThan(Number(hiddenFrames));
  await page.evaluate(()=>{window.__landingCanvas=document.querySelector('.landing-canvas');window.__landingCanvas.addEventListener('webglcontextlost',()=>window.__contextDisposed=true);});
- await page.getByRole('link',{name:'Launch app',exact:true}).click();await expect(page.locator('.landing-tag')).toHaveCount(0);
+ await page.getByRole('link',{name:'Launch app',exact:true}).click();await expect(page.locator('.landing-stack-label')).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>window.__contextDisposed)).toBe(true);
  const stopped=await page.evaluate(()=>window.__landingCanvas.dataset.frames);await page.waitForTimeout(180);expect(await page.evaluate(()=>window.__landingCanvas.dataset.frames)).toBe(stopped);
- await page.getByRole('link',{name:'Home',exact:true}).click();await expect(page.locator('.landing-tag')).toHaveCount(5);
+ await page.getByRole('link',{name:'Home',exact:true}).click();await expect(page.locator('.landing-stack-label')).toHaveCount(3);
  await expect(page.getByRole('button',{name:/^(Pause|Resume) landing animation$/})).toHaveCount(0);
  const resumed=Number(await canvas.getAttribute('data-frames'));await expect.poll(async()=>Number(await canvas.getAttribute('data-frames'))).toBeGreaterThan(resumed+2);
 });
@@ -69,14 +70,14 @@ test('reduced motion stays still and all landing content remains accessible on a
 
 test('missing WebGL falls back to readable content and working Launch',async({page})=>{
  await fixture(page);await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){if(type.includes('webgl'))return null;return original.call(this,type,...args);};});
- await page.goto(`/?workspace=${id}`);await expect(page.locator('.scholar-landing')).toHaveAttribute('data-scene','fallback');await expect(page.getByRole('heading',{name:'Scholarships, sourced. Not guessed.'})).toBeVisible();
+ await page.goto(`/?workspace=${id}`);await expect(page.locator('.scholar-landing')).toHaveAttribute('data-scene','fallback'); await expect(page.getByRole('heading',{name:'Find scholarships that fit your plans.'})).toBeVisible();
  await page.getByRole('link',{name:'Launch app',exact:true}).click();await expect(page.getByRole('textbox',{name:'Message your team'})).toBeVisible();
 });
 
 test('real event bridge highlights Nova and dims an interrupted run without fake activity',async({page})=>{
  await fixture(page,{events:[{type:'run',run:{status:'running',stage:'discover'}},{type:'typing',agent:'nova'}]});
  await page.goto(`/app?workspace=${id}`);await expect(page.locator('.typing-bubble')).toContainText('Nova');await page.getByRole('link',{name:'Home',exact:true}).click();
- await expect(page.locator('.landing-canvas')).toHaveAttribute('data-agent','nova');await expect(page.locator('.landing-tag[data-active=true]')).toHaveCount(1);await expect(page.locator('.landing-tag[data-active=true]')).toHaveAttribute('data-agent','nova');
+ await expect(page.locator('.landing-canvas')).toHaveAttribute('data-agent','nova');await expect(page.locator('.landing-scene-caption')).toContainText('Your research team is working');
  await page.getByRole('link',{name:'Launch app',exact:true}).click();
  // Feed the actual UI event ingress on a fresh browser navigation.
  await page.route(`**/api/sessions/${id}/events?*`,route=>route.fulfill({contentType:'text/event-stream',body:`data: ${JSON.stringify({type:'run',run:{status:'interrupted',stage:'discover'}})}\n\n`}));

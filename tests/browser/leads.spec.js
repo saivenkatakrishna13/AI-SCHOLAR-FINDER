@@ -25,7 +25,7 @@ test('unreviewed source leads open from Matches while research is running',async
  await expect(page.locator('.rank-badge').first()).toHaveText('SOURCE LEAD');
  await expect(page.locator('.opportunity-card').first().getByRole('link',{name:/Source website/})).toHaveAttribute('href',leads[0].url);
  await expect(page.getByText('A good match starts with your story.')).toHaveCount(0);
- await expect(page.locator('.opportunity-card').first()).toContainText('Missing: official funding evidence');
+ await expect(page.locator('.opportunity-card').first()).toContainText('Funding unconfirmed');
  await expect(page.locator('.opportunity-card').first()).toContainText('verifying');
 });
 
@@ -34,6 +34,6 @@ test('source leads remain visible after a partial finish',async({page})=>{
  await page.getByRole('button',{name:'Your matches',exact:true}).click();
  await expect(page.locator('.opportunity-card')).toHaveCount(2);
  await expect(page.getByText('A good match starts with your story.')).toHaveCount(0);
- await expect(page.locator('.opportunity-card').first().getByText('Funding not confirmed')).toHaveCount(0);
- await expect(page.locator('.opportunity-card').first()).toContainText('Missing: official funding evidence');
+ await expect(page.locator('.opportunity-card').first().getByText('No funding')).toHaveCount(0);
+ await expect(page.locator('.opportunity-card').first()).toContainText('Funding unconfirmed');
 });

@@ -1,0 +1,85 @@
+{
+  "checkedAt": "2026-12-14",
+  "checkout": "tetranoodle (ScholarX), existing working-tree changes preserved",
+  "design": {
+    "hero": "One dimensional stack of research documents: student profile at the front, shortlist behind it, official-source excerpt at the back. A single 19-second movement separates the layers, holds them open, then closes. Pointer movement tilts the stack by a few degrees. Reduced motion and touch use a composed resting view. Headline and actions are ordinary HTML and render before WebGL.",
+    "headline": "Find scholarships that fit your plans.",
+    "actions": ["Start my search", "Reopen my workspace (only when a saved workspace exists)", "Launch app (navigation)"],
+    "palette": "Light: warm off-white #f7f3ea, ink #191814, cobalt #2f47c4. Dark: #101216, #ece7dd, #93a4ff. Editorial serif for headlines, Inter for deadlines, filters and evidence.",
+    "matches": "Desktop: compact filter bar, scannable result list, evidence detail pane. Phone: single-column list, full-height detail with a visible Back to results action. The reading order freezes while a result is open."
+  },
+  "files": {
+    "new": ["shared/opportunity-view.js", "src/matches.css", "tests/opportunity-view.test.js", "tests/api-status.test.js", "tests/browser/discovery.spec.js", "scripts/trace-verification.mjs", "scripts/capture-ui.mjs", "artifacts/discovery-experience-report.json", "artifacts/verification-trace.json"],
+    "changed": ["src/Landing.jsx", "src/Landing.css", "src/useThreeScene.js", "src/landingThree.js", "src/Matches.jsx", "src/App.jsx", "src/MatchDetails.jsx", "server/research.js", "server/pipeline-state.js", "tests/backend-regressions.test.js", "tests/browser/landing.spec.js", "tests/browser/leads.spec.js", "tests/browser/workspace.spec.js"]
+  },
+  "jobs": {
+    "status": "not added",
+    "reason": "This checkout has no jobs data source. Scholarships and university programmes are the only grounded destinations, so the experience ships for those only."
+  },
+  "engineering": {
+    "slow_first_match": {
+      "cause": "The verify stage checks candidates one at a time in discovery order and the shortlist was only recomputed at the rank stage, after every candidate finished. A fast, fully supported candidate therefore waited behind slower source reads.",
+      "fix": "A promote dependency now recomputes the shortlist and emits an opportunities event after each completed candidate check, and is asserted from the slow-source gate.",
+      "regression": "tests/backend-regressions.test.js: 'pipeline publishes a verified recommendation before a slower candidate finishes' (fast result promoted while the slow source is still held)."
+    },
+    "verification_trace": {
+      "run": "PORT=3002, fictional final-year B.Tech student, master's in Canada, partial funding, Fall 2027. Bound 150 seconds. Live Groq providers, isolated storage, credentials redacted.",
+      "artifact": "artifacts/verification-trace.json",
+      "perCandidateTotalsMs": {"officialPageRead": 36330, "detailPageRead": 21572, "modelExtraction": 13795, "independentCritic": 12702},
+      "finding": "Source reading is the largest cost, then detail pages. The critic is comparatively cheap. Candidates are sequential, so a later candidate's check waits for all earlier ones."
+    },
+    "upload_failure": {
+      "cause": "api() parsed every response as JSON. A stopped API behind the Vite proxy returns an empty body, which surfaced as 'Unexpected end of JSON input'.",
+      "fix": "Read the body once, accept empty or non-JSON bodies, and map them to 'Cannot reach the research server. Check your connection, then try again.' A JSON validation error from a running API is still shown verbatim.",
+      "tests": ["tests/browser/workspace.spec.js: stopped API, retry shows the specific message", "tests/browser/workspace.spec.js: empty non-JSON 500 is a connection error", "tests/browser/workspace.spec.js: existing invalid upload still reports 'could not be read'"]
+    },
+    "api_coverage": {
+      "file": "tests/api-status.test.js",
+      "covers": ["GET /api/status provider, per-role booleans, per-role models, scraper readiness, storage kind, no key leakage", "GET /api/demo-profile fictional flag, profile contract, stability", "POST /api/sessions persists under TETRA_DATA_DIR and reads back"]
+    },
+    "rate_limit": "429 behaviour stays deterministic in tests: groqChat tries each unique credential twice; a pooled completion is bounded at 2 outer attempts x 2 rotations x unique credentials. Retry-After cooldowns are asserted, and cancellation during a 30-second cooldown returns in under one second. The live smoke did not hit a 429, so there is no observed live 429 to record."
+  },
+  "timings": {
+    "simulated": {
+      "note": "Deterministic stubs in tests/backend-regressions.test.js. Not comparable to live timings.",
+      "verifiedRecommendationPublishedWhileSlowSourceHeldMs": 1,
+      "firstVerifiedMatchVisibleWhileSlowSourceHeldMs": 6,
+      "finalSummaryAfterSlowSourceReleasedMs": 12,
+      "chatFirstUsefulAnswerMs": 18,
+      "upstreamAttemptsAll429": 8
+    },
+    "live": {
+      "note": "Two separate live runs, so treat the difference as directional. Artifacts recorded with credentials redacted.",
+      "before": {"boundMs": 90000, "firstLeadMs": 15624, "checkedAtBound": 5, "verifiedAtBound": 0, "summaryAtBound": null, "artifact": "artifacts/backend-live-smoke.json"},
+      "after": {"boundMs": 150000, "firstLeadMs": 9861, "firstReviewedMs": 124623, "firstVerifiedMs": 138956, "recommendationAtBound": 0, "summaryAtBound": null, "artifact": "artifacts/verification-trace.json"},
+      "whatTheStudentCouldSeeAtTheBound": "10 leads, 4 reviewed opportunities and 1 opportunity with verified funding and intake claims. The run was still verifying, so no 5-card shortlist and no final summary existed yet. Nothing unverified was presented as a recommendation."
+    }
+  },
+  "checks": {
+    "backend": "npm test: 180 passed, 0 failed (was 170 before this change)",
+    "types": "npm run test:types: pass",
+    "build": "npm run build: pass",
+    "browser": "npx playwright test: 62 passed, 0 failed (landing, discovery, leads, workspace, enhancements, obsidian)",
+    "keyboard": "Tab reaches the result title button with a visible focus ring; the next stop is the card's official source link.",
+    "reducedMotion": "data-scene=static, frames stay at 3 across two samples, all copy visible.",
+    "webglFallback": "data-scene=fallback with three CSS document layers; Start my search still works.",
+    "overflow": "No horizontal document overflow at 320, 390, 768, 1024 and 1440."
+  },
+  "screenshots": [
+    "artifacts/ui-hero-light.png",
+    "artifacts/ui-hero-dark.png",
+    "artifacts/ui-hero-phone-fallback.png",
+    "artifacts/ui-hero-reduced-motion.png",
+    "artifacts/ui-matches-desktop-light.png",
+    "artifacts/ui-matches-desktop-dark.png",
+    "artifacts/ui-matches-keyboard-focus.png",
+    "artifacts/ui-lead-pending.png",
+    "artifacts/ui-matches-phone-detail.png",
+    "artifacts/ui-matches-phone-evidence.png"
+  ],
+  "remainingGaps": [
+    "The 150-second live run still ended before the 5-card shortlist and the summary. Source reading dominates and candidates are sequential. The promotion fix shortens the wait for the first supported result, not the total run.",
+    "Live and simulated timings come from different surfaces, so the speed claim is limited to the first visible lead and the first verified result in separate runs.",
+    "The reduced-motion phone hero has a small overlap between the document edge and the eyebrow line. It is legible and did not hide any control."
+  ]
+}

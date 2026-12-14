@@ -319,3 +319,45 @@ test('field repair runs for a suitable candidate whose evidence is one linked pa
   assert.match(review.application?.quote||'',/online application form/);
   assert.equal(review.application_steps?.[0]?.url,applyUrl);
 });
+
+const promoteId='fictional-early-promote-1';
+test('pipeline publishes a verified recommendation before a slower candidate finishes',async()=>{
+  const fast={name:'Fictional Fast Programme',university:'Fixture University',country:'Canada',url:'https://example.edu/promote-fast'},
+    slow={name:'Fictional Slow Programme',university:'Fixture Institute',country:'Canada',url:'https://example.edu/promote-slow'};
+  await seed(promoteId,{profile:{name:'Fictional Promote Student',degree:'B.Tech',target_degree:'M.Sc',countries:'Canada'},opportunities:[],run:{id:'run-promote-1',status:'running',stage:'eligibility',progress:15,queries:['fictional query'],researchBrief:{goal:'M.Sc',destinations:['Canada']},foundCount:2,candidates:[fast,slow],
+    pipeline:{version:1,cursor:2,phase:'eligibility',done:{profile:true,discovery:true},started:{},finishedAgents:{},milestones:{},checks:{},repairUsed:false,toolCalls:0,maxToolCalls:100,maxTimeMs:60000,elapsedMs:0,finished:false,active:false}}});
+  const session=sessionFor(promoteId),events=[];
+  const emit=event=>events.push({event,at:Date.now()});
+  let releaseSlow;const slowHeld=new Promise(resolve=>{releaseSlow=resolve;});
+  let startedSlow;const slowStarted=new Promise(resolve=>{startedSlow=resolve;});
+  let slowResolvedAt=null,promotedAt=null;
+  const proof={value:'Fictional evidence',quote:'Fictional evidence sentence.',url:fast.url,status:'Verified'};
+  const verified={id:'fixture-promote',name:fast.name,university:fast.university,country:'Canada',url:fast.url,integrity_checked:true,recommended:true,rank:1,eligibility:'conditional',deadline_state:'upcoming',
+    claims:{funding:{...proof,value:'Fictional tuition waiver',quote:'Fictional tuition waiver.'},deadline:{...proof,value:'1 May 2027',quote:'Fictional applications close 1 May 2027.'}},
+    criteria:[{label:'Entry requirement',required:'bachelor',status:'unknown',evidence:proof}],application_steps:[],application_step_evidence:[]};
+  const deps={save:()=>saveSession(session,true),profile:async()=>{},needsInput:async()=>false,discover:async()=>[],progressiveChecks:true,
+    check:async candidate=>{
+      if(candidate.url===fast.url){session.opportunities=[verified];return {state:'valid'};}
+      startedSlow();await slowHeld;slowResolvedAt=Date.now();return {state:'partial',reason:'Slow source held for the promotion gate.'};
+    },
+    // Mirrors the real dependency: recompute the shortlist and emit it.
+    promote:async()=>{
+      const recommended=session.opportunities.filter(o=>o.recommended);
+      session.run.topFiveIds=recommended.map(o=>o.id);
+      if(recommended.length&&!promotedAt)promotedAt=Date.now();
+      emit({type:'opportunities',opportunities:session.opportunities});
+    },
+    rank:async()=>{},draft:async()=>{}};
+  const began=Date.now();
+  const running=orderedPipeline(session,emit,new AbortController().signal,deps,{});
+  await slowStarted;
+  assert.ok(promotedAt!==null,'the verified recommendation was published while the slow candidate was still held');
+  assert.equal(slowResolvedAt,null,'the slow candidate had not finished when the recommendation appeared');
+  assert.deepEqual(session.run.topFiveIds,['fixture-promote'],'the shortlist already holds the verified result');
+  const published=events.find(entry=>entry.event.type==='opportunities'&&entry.event.opportunities.some(o=>o.recommended));
+  assert.ok(published,'an opportunities event carried the verified recommendation to the student');
+  console.log(`MEASURE verified recommendation published ${published.at-began}ms after the verify stage began, before the slow source finished`);
+  releaseSlow();await running;
+  const receipt=session.run.pipeline.checks[fast.url];
+  assert.ok(receipt?.timing&&Number.isFinite(receipt.timing.waitMs),'each candidate receipt records its queue wait for the verification trace');
+});

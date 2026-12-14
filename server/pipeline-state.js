@@ -83,8 +83,12 @@ export async function orderedPipeline(session,emit,parentSignal,deps,{finish=fal
     const remainingCandidate=Math.min(candidateMs,45000)-(receipt.spentMs||0);
     const available=deps.progressiveChecks?Math.min(remainingCandidate,mode==='initial'?20000:mode==='audit'?15000:45000):remainingCandidate;
     if(available<=0){receipt.checked=true;receipt.state='partial';receipt.reason='Candidate time limit reached.';checkpoint();return;}
-    const began=Date.now();receipt.activeSince=began;p.currentCandidate=key;p.candidateDeadlineAt=began+Math.min(available,Math.max(1,sourceTimeLeft()));checkpoint();
-    try{const result=await withinBudget(signal=>deps.check(candidate,receipt,signal,deps.progressiveChecks?mode:'full'),Math.min(available,Math.max(1,sourceTimeLeft())),work.signal);receipt.state=result?.state||'partial';receipt.reason=result?.reason||null;receipt.checked=true;receipt[mode+'Done']=true;}
+    const began=Date.now();receipt.queuedAt??=began;receipt.timing={...(receipt.timing||{}),waitMs:Math.max(0,began-receipt.queuedAt)};receipt.activeSince=began;p.currentCandidate=key;p.candidateDeadlineAt=began+Math.min(available,Math.max(1,sourceTimeLeft()));checkpoint();
+    try{const result=await withinBudget(signal=>deps.check(candidate,receipt,signal,deps.progressiveChecks?mode:'full'),Math.min(available,Math.max(1,sourceTimeLeft())),work.signal);receipt.state=result?.state||'partial';receipt.reason=result?.reason||null;receipt.checked=true;receipt[mode+'Done']=true;
+      // Publish any recommendation this candidate just earned, before the next
+      // candidate's source read begins.
+      try{await deps.promote?.();}catch(error){if(parentSignal.aborted)throw error;}
+    }
     catch(error){
      if(parentSignal.aborted)throw error;
      if(error.code==='RUN_BUDGET'||work.signal.aborted)throw error;
