@@ -10,8 +10,11 @@ export async function verifyShortlist(session,emit,signal,{rank,refine,audit,rev
  for(let turn=0;turn<40;turn++){
   signal.throwIfAborted();session.opportunities=rank(session.opportunities);
   if(session.opportunities.filter(o=>o.recommended&&o.integrity_checked&&evidenceCoverage(o).complete).length===5)break;
+  // Recommendations now require a cited funding figure and a dated intake, so
+  // an unfinished top-five slot must still be refined into one. Target the
+  // shortlist slots themselves, not only the already-sourced recommendations.
   const item=session.opportunities.find(o=>{
-   if(!o.recommended||!usable(o)||checked.has(o.url))return false;
+   if(!(o.recommended||(o.rank||99)<=5)||!usable(o)||checked.has(o.url))return false;
    const coverage=evidenceCoverage(o),attempts=o.verification?.profile===key?o.verification.attempts:{};
    return verificationFields.some(field=>!coverage[field]&&(attempts?.[field]||0)<2);
   });
@@ -45,7 +48,7 @@ export async function verifyShortlist(session,emit,signal,{rank,refine,audit,rev
   const current=session.opportunities.find(o=>o.id===item.id);
   if(current){state.exhausted=!evidenceCoverage(current).complete;current.verification=state;checkpoint(current,state);}
   session.opportunities=rank(session.opportunities);
-  const promoted=session.opportunities.filter(o=>o.recommended&&!previousTop.includes(o.id));
+  const promoted=session.opportunities.filter(o=>o.recommended&&o.id!==item.id&&!previousTop.includes(o.id));
   if(state.exhausted&&!promoted.length)replacePending=true;
   if(state.exhausted&&promoted.length)emit({type:'message',message:{agent:'mira',content:`**${item.name}** still has source gaps after two targeted retries. I’ve moved **${promoted[0].name}** into the shortlist for verification. The original remains in All researched.`}});
   emit({type:'opportunities',opportunities:session.opportunities});checkpoint();

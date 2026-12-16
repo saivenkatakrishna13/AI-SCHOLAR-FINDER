@@ -27,6 +27,9 @@ export function opportunityStatus(opportunity,{finished=false}={}) {
   if(!opportunity)return {kind:'none',label:'No result selected',detail:''};
   if(opportunity.discovery_only)return {kind:'lead',label:'Source lead',detail:'Found by search. No official page has been checked yet.'};
   if(opportunity.integrity_checked===true){
+    if(opportunity.deadline_state==='expired')return {kind:'reviewed',label:'Deadline passed',detail:'The reviewed application deadline has passed.'};
+    if(opportunity.eligibility==='not_eligible')return {kind:'reviewed',label:'Eligibility requirement unmet',detail:'A checked requirement rules out this opportunity for the current profile.'};
+    if(opportunity.preference_mismatch)return {kind:'reviewed',label:'Outside your preferences',detail:'This opportunity falls outside your current search preferences.'};
     if(sourcedRecommendation(opportunity)){
       return {kind:'verified',label:'Verified recommendation',detail:'Funding and a current intake are both quoted from the official page.'};
     }
@@ -92,6 +95,9 @@ export function nextAction(opportunity,{finished=false}={}) {
   }
   if(opportunity.integrity_checked!==true){
     return {kind:'source',label:'Review source first',reason:'An independent check must finish before a draft can quote this page.'};
+  }
+  if(opportunity.deadline_state==='expired'||opportunity.eligibility==='not_eligible'||opportunity.preference_mismatch){
+    return {kind:'source',label:'Review the official criteria',reason:opportunityStatus(opportunity).detail};
   }
   if(sourcedRecommendation(opportunity)){
     return {kind:'draft',label:'Prepare draft',reason:'Start a draft from the reviewed evidence, then rewrite it in your own words.'};

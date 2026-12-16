@@ -12,7 +12,7 @@ Add a persistent disk mounted at `/var/data`, then add these environment variabl
 
 ```dotenv
 NODE_ENV=production
-PYTHON_PATH=.venv/bin/python
+PYTHON_PATH=/opt/scholarx-python/bin/python
 TETRA_DATA_DIR=/var/data/sessions
 APP_ORIGIN=https://your-project.vercel.app
 GROQ_API_KEY_MIRA=...

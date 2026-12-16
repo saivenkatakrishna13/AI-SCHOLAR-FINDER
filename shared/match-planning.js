@@ -1,3 +1,4 @@
+import {statedIntake} from '../server/field-evidence.js';
 // Costs are never guessed from a destination. Structured amounts need their own
 // exact official quote, currency and period; incompatible periods stay Missing.
 export function fundingFit(costs){
@@ -24,7 +25,14 @@ export function deadlineInfo(opportunity,now=Date.now()){
  const matching=values.filter(date=>dates.includes(date));
  const supplied=opportunity.deadline_date;
  const date=supplied&&dates.includes(supplied)?supplied:matching.length===1?matching[0]:dates.length===1?dates[0]:null;
- if(!date)return {status:opportunity.deadline_state==='rolling'?'Rolling':'Missing',date:null,days:null};
+ // A quote that names a year already failed to resolve to a real date, so it
+ // stays Missing instead of being softened into an unpinned intake.
+ const namesYear=/\b20\d{2}\b/.test(`${claim.quote} ${claim.value}`);
+ if(!date){
+  if(opportunity.deadline_state==='rolling')return {status:'Rolling',date:null,days:null};
+  if(!namesYear&&statedIntake(claim.quote))return {status:'Intake stated',date:null,days:null,stated:claim.quote};
+  return {status:'Missing',date:null,days:null};
+ }
  const closes=Date.parse(date+'T00:00:00Z')+86400000,days=Math.max(0,Math.ceil((closes-now)/86400000)-1);
  return {date,days,status:closes<now?'Closed':days<=30?'Closing soon':'Upcoming',timezone:'UTC calendar estimate; confirm the provider’s exact closing time.'};
 }

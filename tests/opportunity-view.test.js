@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import {opportunityStatus,fundingLine,deadlineLine,primaryGap,nextAction,evidencePassages,runPhase,countChecked} from '../shared/opportunity-view.js';
 
 const proof={value:'Tuition is covered',quote:'The award covers tuition for the full programme.',url:'https://example.edu/award',status:'Verified',retrieved_at:'2026-12-01T00:00:00Z'};
+test('closed and unsuitable saved results cannot be presented as verified recommendations or draft actions',()=>{
+  for(const exclusion of [{deadline_state:'expired'},{eligibility:'not_eligible'},{preference_mismatch:true}]){
+    const item={...verified,...exclusion};
+    assert.equal(opportunityStatus(item).kind,'reviewed');
+    assert.equal(nextAction(item).kind,'source');
+  }
+});
 const verified={id:'v1',name:'Fictional MSc Computing',university:'Fixture University',country:'Canada',url:'https://example.edu/msc',integrity_checked:true,identity_verified:true,recommended:true,rank:1,eligibility:'conditional',deadline_state:'upcoming',funding:'Tuition is covered',deadline:'1 May 2027',
   claims:{funding:{...proof,value:'Tuition is covered'},deadline:{...proof,value:'1 May 2027',quote:'Applications close 1 May 2027.'},requirements:{...proof,value:'A bachelor degree',quote:'Applicants need a bachelor degree.'},application:{...proof,value:'Apply online',quote:'Apply through the graduate portal.'}},criteria:[]};
 const noFunding={...verified,id:'nf1',funding:'Funding not confirmed from official sources',claims:{funding:null,deadline:{...proof,value:'1 May 2027',quote:'Applications close 1 May 2027.'},requirements:verified.claims.requirements,application:verified.claims.application}};

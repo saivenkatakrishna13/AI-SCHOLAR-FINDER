@@ -151,7 +151,7 @@ export function rankOpportunities(items) {
   // Only colleges whose funding and current intake are quoted from their own
   // official page may occupy a recommendation slot. Every other lead stays
   // visible as a source lead instead of an unsourced "top five".
-  return sorted.map((o,index)=>({...o,rank:index+1,recommended:index<5 && sourcedRecommendation(o) && o.eligibility!=='not_eligible' && o.deadline_state!=='expired'&&!o.preference_mismatch}));
+  return sorted.map((o,index)=>({...o,rank:index+1,recommended:index<5 && sourcedRecommendation(o)}));
 }
 export async function enrichProfile(session, emit, signal) {
   if(session.run?.profileReviewed)return;

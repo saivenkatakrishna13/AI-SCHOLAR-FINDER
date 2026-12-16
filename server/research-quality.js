@@ -1,5 +1,6 @@
 // Completion describes the evidence delivered, independently of student eligibility.
-import {datedDeadline} from './field-evidence.js';
+import {statedIntake} from './field-evidence.js';
+import {publicWebUrl} from '../shared/models.js';
 export function distinctProgramPages(items) {
   const result=[],seen=new Map();
   for(const item of items){
@@ -19,13 +20,28 @@ export function distinctProgramPages(items) {
 
 export function evidenceCoverage(opportunity) {
   const claims=opportunity.claims||{};
-  const verified=c=>!!c&&!['Partial','Unverified','Missing'].includes(c.status);
+  // Older reviewed records predate field status labels but still carry their citations.
+  const verified=c=>Boolean(c && (c.status == null || ['Verified','Verified (with note)'].includes(c.status))
+    && typeof c.value==='string' && c.value.trim() && typeof c.quote==='string' && c.quote.trim() && publicWebUrl(c.url));
   const funding=verified(claims.funding);
-  const deadline=verified(claims.deadline)&&datedDeadline(claims.deadline.quote);
+  // A verified intake statement counts even when the page omits the year;
+  // only the pinned calendar date requires one (deadlineInfo stays strict).
+  const deadline=verified(claims.deadline)&&statedIntake(claims.deadline.quote);
   const application=verified(claims.application) && (opportunity.application_step_evidence?.length||0)>0;
   const requirements=verified(claims.requirements) && (opportunity.criteria||[]).some(c=>c.evidence);
   const missing=[!funding&&'funding',!deadline&&'current intake / deadline',!application&&'application instructions',!requirements&&'entry requirements'].filter(Boolean);
   return {funding,deadline,application,requirements,complete:missing.length===0,missing};
+}
+
+// A recommendation is only allowed when the two facts a student acts on are
+// quoted from the provider's own page: the funding that pays for it and a
+// dated current intake. Anything less stays a labelled source lead, so the
+// shortlist never promises a college whose resources were never read.
+export function sourcedRecommendation(opportunity) {
+  if(opportunity?.integrity_checked!==true || opportunity.eligibility==='not_eligible'
+    || opportunity.deadline_state==='expired' || opportunity.preference_mismatch)return false;
+  const coverage=evidenceCoverage(opportunity);
+  return coverage.funding&&coverage.deadline;
 }
 
 export function researchCoverage(opportunities,hasDraft) {

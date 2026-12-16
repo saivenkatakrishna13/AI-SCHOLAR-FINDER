@@ -3,6 +3,17 @@ export function datedDeadline(quote){
  const text=String(quote||'').replace(/copyright[^\n]*(?:\n|$)/ig,'').replace(/©[^\n]*(?:\n|$)/g,'');
  return /\b20\d{2}-\d{2}-\d{2}\b|\b\d{1,2}\s+[a-z]{3,9}\s+20\d{2}\b|\b[a-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?[,]?\s+20\d{2}\b/i.test(text)||/rolling|year.round|any.time|not yet (?:been )?(?:announced|published)|dates? (?:will be|to be) (?:announced|confirmed)/i.test(text);
 }
+// Providers routinely state a real intake without repeating the year
+// ("April 1 for Winter admission"). That is still their own intake rule, so it
+// counts as evidence that the intake was read. It is never converted into a
+// calendar date: pinned dates still require the year in the quote.
+export function statedIntake(quote){
+ const text=String(quote||'').replace(/copyright[^\n]*(?:\n|$)/ig,'').replace(/©[^\n]*(?:\n|$)/g,'');
+ if(datedDeadline(text))return true;
+ if(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?\b/i.test(text))return true;
+ if(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+20\d{2}\b/i.test(text))return true;
+ return /\b(?:fall|autumn|winter|spring|summer|september|january|may)\s+(?:intake|admission|entry|term|semester|start)\b/i.test(text);
+}
 // Cheap, conservative guards supplement (never replace) Mira's semantic review.
 export function fieldEvidenceSupported(field,claim,{candidate,page}={}){
  if(!claim)return false;
