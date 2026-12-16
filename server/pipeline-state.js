@@ -1,5 +1,6 @@
 import {researchBudgetMs,withinBudget,draftBudgetMs} from './research-delivery.js';
 import {researchCoverage} from './research-quality.js';
+import {statedIntake} from './field-evidence.js';
 import {discoveryResults,shortlistLeads} from '../shared/discovery-results.js';
 export const phases=['profile','discovery','eligibility','rank','draft','summary'];
 const owners=['arjun','nova','sage','mira','leo','mira'];
@@ -77,13 +78,17 @@ export async function orderedPipeline(session,emit,parentSignal,deps,{finish=fal
   }
   if(p.cursor===2){
    enter(2);
-   const check=async(candidate,mode='initial')=>{
+   const queueStarted=Date.now();
+   const check=async(candidate,mode='initial',queuedAt=queueStarted)=>{
     const key=candidate.url,receipt=p.checks[key]||={state:'pending',fieldAttempts:{},spentMs:0};
     if(mode==='initial'?receipt.checked:receipt[mode+'Done']||!receipt.basicDone)return;
     const remainingCandidate=Math.min(candidateMs,45000)-(receipt.spentMs||0);
     const available=deps.progressiveChecks?Math.min(remainingCandidate,mode==='initial'?20000:mode==='audit'?15000:45000):remainingCandidate;
     if(available<=0){receipt.checked=true;receipt.state='partial';receipt.reason='Candidate time limit reached.';checkpoint();return;}
-    const began=Date.now();receipt.queuedAt??=began;receipt.timing={...(receipt.timing||{}),waitMs:Math.max(0,began-receipt.queuedAt)};receipt.activeSince=began;p.currentCandidate=key;p.candidateDeadlineAt=began+Math.min(available,Math.max(1,sourceTimeLeft()));checkpoint();
+    const began=Date.now();
+    receipt.timing||={};
+    receipt.timing.waitMs??=Math.max(0,began-queuedAt);
+    receipt.activeSince=began;p.currentCandidate=key;p.candidateDeadlineAt=began+Math.min(available,Math.max(1,sourceTimeLeft()));checkpoint();
     try{const result=await withinBudget(signal=>deps.check(candidate,receipt,signal,deps.progressiveChecks?mode:'full'),Math.min(available,Math.max(1,sourceTimeLeft())),work.signal);receipt.state=result?.state||'partial';receipt.reason=result?.reason||null;receipt.checked=true;receipt[mode+'Done']=true;
       // Publish any recommendation this candidate just earned, before the next
       // candidate's source read begins.
@@ -95,8 +100,19 @@ export async function orderedPipeline(session,emit,parentSignal,deps,{finish=fal
      receipt.checked=true;receipt[mode+'Done']=true;receipt.state=/HTTP (?:404|410)|ENOTFOUND|NXDOMAIN/i.test(error.message)?'dead':'partial';receipt.reason=error.name==='TimeoutError'?'Candidate time limit reached (45 seconds).':error.message;
     }finally{receipt.spentMs=(receipt.spentMs||0)+Date.now()-began;delete receipt.activeSince;delete p.currentCandidate;delete p.candidateDeadlineAt;emit({type:'run',run:session.run});checkpoint();}
    };
-   for(const candidate of session.run.candidates||[]){if(!budgetAvailable())break;await check(candidate);}
-   // Give every discovered source an initial check before spending time on the critic or gap retries.
+   for(const candidate of session.run.candidates||[]){
+    if(!budgetAvailable())break;
+    await check(candidate);
+    // Give one promising source an early critic slot. The usual audit still
+    // decides whether its claims qualify, and its receipt prevents a second audit.
+    if(!deps.progressiveChecks||!budgetAvailable()||Object.values(p.checks).some(r=>r.auditDone))continue;
+    const url=p.checks[candidate.url]?.officialUrl||candidate.url;
+    const item=session.opportunities.find(o=>o.url===url);
+    if(item?.identity_verified&&!item.integrity_checked&&!item.preference_mismatch&&item.eligibility!=='not_eligible'&&item.deadline_state!=='expired'
+      &&item.claims?.funding?.quote&&statedIntake(item.claims?.deadline?.quote)){
+     await check(candidate,'audit');
+    }
+   }
    if(deps.progressiveChecks){
     const priority=deps.auditPriority?.()||[],candidates=[...(session.run.candidates||[])];
     const position=c=>{const index=priority.indexOf(p.checks[c.url]?.officialUrl||c.url);return index<0?Infinity:index;};
@@ -109,7 +125,7 @@ export async function orderedPipeline(session,emit,parentSignal,deps,{finish=fal
     p.repairUsed=true;p.repairActive=true;const shortfall=Math.min(10-valid,invalid.length);checkpoint();
     emit({type:'typing',agent:'nova'});
     emit({type:'activity',agent:'nova',label:`Sage confirmed ${invalid.length} dead or clearly ineligible candidate(s). Finding only the shortfall: ${shortfall}.`});
-    try{const extras=await withinBudget(signal=>deps.discover(shortfall,true,signal),Math.max(1,sourceTimeLeft()),work.signal);session.run.foundCount=session.run.candidates.length;p.repairActive=false;emit({type:'typing',agent:'sage'});for(const c of extras){if(!budgetAvailable())break;await check(c);if(deps.progressiveChecks&&budgetAvailable())await check(c,'audit');}}finally{p.repairActive=false;checkpoint();}
+    try{const extras=await withinBudget(signal=>deps.discover(shortfall,true,signal),Math.max(1,sourceTimeLeft()),work.signal);session.run.foundCount=session.run.candidates.length;p.repairActive=false;emit({type:'typing',agent:'sage'});const queuedAt=Date.now();for(const c of extras){if(!budgetAvailable())break;await check(c,'initial',queuedAt);if(deps.progressiveChecks&&budgetAvailable())await check(c,'audit');}}finally{p.repairActive=false;checkpoint();}
    }
    if(deps.progressiveChecks&&budgetAvailable()){
     const priority=new Set(deps.priority?.()||[]);

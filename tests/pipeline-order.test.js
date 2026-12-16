@@ -10,6 +10,34 @@ function setup(count=10){
  return {session,events,calls,emit,deps};
 }
 const trace=events=>events.filter(e=>e.type==='pipeline').map(e=>e.phase);
+test('a sourced candidate reaches independent review before the next initial read and is audited only once',async()=>{
+ const {session,emit,deps}=setup(2);
+ const [first,second]=session.run.candidates;
+ const calls=[];
+ let recommendedAtSecondRead=false;
+ deps.progressiveChecks=true;
+ deps.check=async(candidate,receipt,signal,mode)=>{
+  calls.push([candidate.name,mode]);
+  if(mode==='initial'){
+   receipt.basicDone=true;
+   if(candidate===first){
+    session.opportunities.push({...first,id:'first',identity_verified:true,claims:{
+     funding:proof,deadline:{...proof,quote:'Applications close 15 January 2027.'}
+    }});
+   }else{
+    recommendedAtSecondRead=session.opportunities[0].integrity_checked&&session.opportunities[0].recommended;
+   }
+  }else if(mode==='audit'&&candidate===first){
+   session.opportunities[0].integrity_checked=true;
+  }
+  return {state:'valid'};
+ };
+ deps.promote=()=>{session.opportunities=rankOpportunities(session.opportunities);};
+ await orderedPipeline(session,emit,new AbortController().signal,deps);
+ assert.deepEqual(calls.slice(0,3),[[first.name,'initial'],[first.name,'audit'],[second.name,'initial']]);
+ assert.equal(recommendedAtSecondRead,true);
+ assert.equal(calls.filter(([name,mode])=>name===first.name&&mode==='audit').length,1);
+});
 test('progressive eligibility checks every source before critic work and limits detail retries to the shortlist',async()=>{
  const s=setup(),passes=[];s.deps.progressiveChecks=true;
  const original=s.deps.check;

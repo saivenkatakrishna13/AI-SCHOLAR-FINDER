@@ -44,6 +44,16 @@ test('an unavailable research server is not reported as five missing browser key
  await expect(page.getByText('Server unavailable',{exact:true})).toHaveCount(6);
  await expect(page.getByText('Missing key',{exact:true})).toHaveCount(0);
 });
+test('an online API in guided preview reports role readiness and scraper status',async({page})=>{
+ await isolate(page);
+ await page.route('**/api/status',route=>route.fulfill({json:{live:false,agents:{mira:true},scrapling:true}}));
+ await page.goto('/app');
+ await page.getByRole('button',{name:'Connection settings',exact:true}).click();
+ await expect(page.getByText('Guided preview',{exact:true}).last()).toBeVisible();
+ await expect(page.locator('.agent-connections').getByText('Configured',{exact:true})).toHaveCount(1);
+ await expect(page.locator('.agent-connections').getByText('Missing key',{exact:true})).toHaveCount(4);
+ await expect(page.locator('.service-status').getByText('Ready',{exact:true})).toBeVisible();
+});
 test('provider waits show a live countdown and saved findings can finish without another search',async({page})=>{
  const now=Date.now(),run={status:'running',stage:'details',progress:70,startedAt:now-1000,passStartedAt:now-1000};
  await isolate(page,{messages:[welcome],run,opportunities:[{id:'checked-program',name:'Reviewed programme',integrity_checked:true}],activity:[{time:now,waitUntil:now+60000,waitReason:'Groq rate limit',attempt:1,maxAttempts:5}]});
