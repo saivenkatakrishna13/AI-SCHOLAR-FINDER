@@ -4,6 +4,7 @@ import {MessageCircle,Compass,FileText,BookOpen,Settings,MoreVertical,Search,Plu
 import {AGENTS,byId,welcome}from'./agents';
 import {Avatar,TeamMark,IconButton,Modal,MessageBubble,Markdown,timeLabel}from'./ui';
 import Matches from'./Matches';
+import {sourcedRecommendation} from '../server/research-quality';
 import Appearance from'./Appearance';
 import StudentWorkspaces from'./StudentWorkspaces';
 import ProfileStart from './ProfileStart';
@@ -212,7 +213,7 @@ export default function App({appearanceControls,active=true,onHome}){
  async function newJourney(){try{await createStudent();}catch(e){notify(e.message);}}
  const reply=useCallback(message=>{setReplyTo(message);setView('chat');setTimeout(()=>input.current?.focus(),50);},[]);
  const shown=messages.filter(m=>(!query||`${m.content} ${m.agent==='you'?'You':byId(m.agent).name}`.toLowerCase().includes(query.toLowerCase())));
- const last=messages.at(-1),topFive=opportunities.filter(o=>o.recommended),canResume=run&&!run.pipeline?.finished&&['paused','interrupted','partial','needs_input'].includes(run.status);
+ const last=messages.at(-1),topFive=opportunities.filter(o=>o.recommended&&sourcedRecommendation(o)).slice(0,5),canResume=run&&!run.pipeline?.finished&&['paused','interrupted','partial','needs_input'].includes(run.status);
  const messageView=view==='chat';
  const lastActivity=activity.at(-1),retrySeconds=Math.max(0,Math.ceil(((lastActivity?.waitUntil||0)-clock)/1000));
  const recentActivity=!run?.passStartedAt||(lastActivity?.time||0)>=run.passStartedAt;

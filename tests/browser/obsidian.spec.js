@@ -9,9 +9,9 @@ async function workspace(page,{profileFirst=false,events=[]}={}){
  await page.goto(`/app?workspace=${id}`);return state;
 }
 
-test('gold design preserves readable profiles, themes, and form access across desktop, tablet and phone',async({page})=>{
+test('shared palette preserves readable profiles, themes, and form access across desktop, tablet and phone',async({page})=>{
  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});await workspace(page,{profileFirst:true});
- await expect(page.locator('.main-panel')).toHaveCSS('background-color','rgb(9, 10, 12)');
+ await expect(page.locator('.main-panel')).toHaveCSS('background-color','rgb(16, 18, 22)');
  for(const width of [1600,1280,1024,768,390,320]){
   await page.setViewportSize({width,height:width<700?844:1000});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`horizontal overflow at ${width}`).toBe(true);
@@ -21,7 +21,7 @@ test('gold design preserves readable profiles, themes, and form access across de
    const box=await field.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width+1);
   }
  }
- await page.getByRole('button',{name:'Switch to light mode',exact:true}).click();await expect(page.locator('.main-panel')).toHaveCSS('background-color','rgb(244, 240, 232)');
+ await page.getByRole('button',{name:'Switch to light mode',exact:true}).click();await expect(page.locator('.main-panel')).toHaveCSS('background-color','rgb(247, 243, 234)');
  await expect(page.locator('.ambient-field')).toHaveAttribute('data-renderer','static');await expect(page.locator('.interactive-atlas')).toHaveCount(0);
 });
 

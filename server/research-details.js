@@ -114,7 +114,10 @@ Costs require an explicit amount, currency and period with a matching evidence_i
   const attach=claim=>{const passage=passages.find(p=>p.id===claim?.evidence_id);return passage&&typeof claim.value==='string'?{...claim,quote:passage.text,url:passage.url}:null;};
   // A gap-only retry must not erase already sourced facts simply because its
   // focused excerpt did not repeat them. Mira rechecks retained claims below.
-  for(const key of ['funding','deadline','requirements','application'])details[key]=attach(details[key])||previous[key]||null;
+  for(const key of ['funding','deadline','requirements','application']){
+    // A focused retry must not overwrite unrelated verified fields.
+    details[key]=(topics&&!topics.includes(key)?previous[key]:attach(details[key]))||previous[key]||null;
+  }
   details.costs=Object.fromEntries(['tuition','living','funding'].map(key=>[key,attach(details.costs?.[key]?{...details.costs[key],value:String(details.costs[key].amount)}:null)||previous.costs?.[key]||null]));
   details.application_steps=(details.application_steps||[]).map(attach).filter(Boolean);
   if(!details.application_steps.length)details.application_steps=previous.application_steps||[];

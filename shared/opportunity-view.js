@@ -25,7 +25,7 @@ export function unconfirmedFacts(opportunity,{completeOnly=false}={}) {
 // recommendation whose funding and current intake are both quoted.
 export function opportunityStatus(opportunity,{finished=false}={}) {
   if(!opportunity)return {kind:'none',label:'No result selected',detail:''};
-  if(opportunity.discovery_only)return {kind:'lead',label:'Source lead',detail:'Found by search. No official page has been checked yet.'};
+  if(opportunity.discovery_only)return {kind:'lead',label:'Source lead',detail:'Found by search. Official evidence is still incomplete.'};
   if(opportunity.integrity_checked===true){
     if(opportunity.deadline_state==='expired')return {kind:'reviewed',label:'Deadline passed',detail:'The reviewed application deadline has passed.'};
     if(opportunity.eligibility==='not_eligible')return {kind:'reviewed',label:'Eligibility requirement unmet',detail:'A checked requirement rules out this opportunity for the current profile.'};
@@ -36,6 +36,7 @@ export function opportunityStatus(opportunity,{finished=false}={}) {
     const gap=unconfirmedFacts(opportunity)[0]||'One fact unconfirmed';
     return {kind:'reviewed',label:`Reviewed · ${gap.toLowerCase()}`,detail:'The official page supports this programme, but not every decision fact is confirmed.'};
   }
+  if(finished)return {kind:'lead',label:'Not confirmed',detail:'Independent review is incomplete.'};
   if(opportunity.identity_verified)return {kind:'reviewing',label:'Checking evidence',detail:'The official page was found. The independent check is still running.'};
   return {kind:'lead',label:finished?'Source lead':'Checking evidence',detail:'This result still needs an official source check.'};
 }
@@ -62,13 +63,13 @@ export function deadlineLine(opportunity) {
 
 // The gap a student should see first. A missing amount matters more than a
 // research-priority score, so funding leads whenever it is not confirmed.
-export function primaryGap(opportunity) {
+export function primaryGap(opportunity,{finished=false}={}) {
   if(!opportunity)return null;
   if(opportunity.discovery_only){
-    return {key:'source',title:'Not checked against an official page',body:opportunity.missing_information?.[0]||'Open the source before you rely on any detail.'};
+    return {key:'source',title:opportunity.attempted?'Source verification incomplete':'Not checked against an official page',body:opportunity.missing_information?.[0]||'Open the source before you rely on any detail.'};
   }
   if(opportunity.integrity_checked!==true){
-    return {key:'check',title:'Independent check still running',body:'Funding, intake and requirements stay unconfirmed until an official page is read and reviewed.'};
+    return {key:'check',title:finished?'Independent check incomplete':'Independent check still running',body:'Funding, intake and requirements stay unconfirmed until an official page is read and reviewed.'};
   }
   const funding=opportunity.claims?.funding;
   if(!funding||['Partial','Unverified','Missing'].includes(funding.status)){
@@ -91,7 +92,7 @@ export function primaryGap(opportunity) {
 export function nextAction(opportunity,{finished=false}={}) {
   if(!opportunity)return {kind:'search',label:'Start my search',reason:'Share your profile and let the team find real programmes.'};
   if(opportunity.discovery_only){
-    return {kind:'source',label:'Open the official page',reason:'Read the source yourself. Nothing is recommended from a search result alone.'};
+    return {kind:'source',label:'Open source website',reason:'Check the programme and its current intake on the publisher’s website.'};
   }
   if(opportunity.integrity_checked!==true){
     return {kind:'source',label:'Review source first',reason:'An independent check must finish before a draft can quote this page.'};
@@ -125,12 +126,12 @@ export function runPhase(run,{online=true,leads=0,verified=0,checked=0}={}) {
   // saved findings are complete, not interrupted.
   if(run?.pipeline?.finished||status==='completed'||status==='partial'){
     if(verified>0)return {key:'finished',label:'Search finished',detail:`${verified} verified recommendation${verified===1?'':'s'} and ${leads} source lead${leads===1?'':'s'} saved.`};
-    return {key:'empty',label:'Search finished · no verified match',detail:'Nothing met the evidence rule. The source leads below explain what was found and what is still unconfirmed.'};
+    return {key:'empty',label:'Search finished · no verified match',detail:'Funding and intake have yet to be verified together for a recommendation.'};
   }
+  if(!run)return {key:'idle',label:'No research yet',detail:'Share your profile to start a search.'};
   if(!online||status==='interrupted'||status==='paused'||status==='needs_input'){
     return {key:'interrupted',label:online?'Research needs you':'Connection interrupted',detail:online?'Saved findings stay available. Resume when you are ready.':'Saved findings stay available. Retry the connection.'};
   }
-  if(!run)return {key:'idle',label:'No research yet',detail:'Share your profile to start a search.'};
   if(status==='running'){
     return leads>0
       ?{key:'verifying',label:'Leads found · verification underway',detail:`${leads} lead${leads===1?'':'s'} found · ${checked} checked · ${verified} verified. You can read and open a lead now.`}

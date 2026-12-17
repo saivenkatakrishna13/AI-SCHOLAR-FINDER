@@ -7,13 +7,11 @@ const isWorkspace = () => /^\/app\/?$/.test(window.location.pathname);
 export default function SiteShell() {
   const [inside,setInside] = useState(isWorkspace);
   const [visited,setVisited] = useState(isWorkspace);
-  const [landingLight,setLandingLight] = useState(()=>!isWorkspace());
-  const appearance = useAppearance({forceLight:!inside&&landingLight});
-  const landingAppearance = {...appearance,toggleAppearance:()=>{setLandingLight(false);appearance.toggleAppearance();}};
+  const appearance = useAppearance();
   const landingScroll = useRef(0);
   const workspaceHost = useRef(null);
   useEffect(() => {
-    const pop = () => { const next=isWorkspace(); if(next){setVisited(true);setLandingLight(false);} setInside(next); };
+    const pop = () => { const next=isWorkspace(); if(next){setVisited(true);} setInside(next); };
     window.addEventListener('popstate',pop);
     return () => window.removeEventListener('popstate',pop);
   },[]);
@@ -25,11 +23,11 @@ export default function SiteShell() {
     event?.preventDefault();
     const url=new URL(window.location.href);url.pathname=path;url.hash='';
     window.history.pushState(null,'',url);
-    if(path==='/app'){setVisited(true);setLandingLight(false);}
+    if(path==='/app'){setVisited(true);}
     setInside(path==='/app');
   }
   return <>
-    {!inside && <Suspense fallback={<div role="status" style={{padding:'30px',color:'var(--scholar-gold)'}}>Opening ScholarX…</div>}><Landing appearanceControls={landingAppearance} onLaunch={event=>navigate(event,'/app')} scrollPosition={landingScroll}/></Suspense>}
+    {!inside && <Suspense fallback={<div role="status" style={{padding:'30px',color:'var(--scholar-gold)'}}>Opening ScholarX…</div>}><Landing appearanceControls={appearance} onLaunch={event=>navigate(event,'/app')} scrollPosition={landingScroll}/></Suspense>}
     {/* Keep the existing workspace mounted after first launch: drafts, dialogs,
         uploads and active streams survive Home/back navigation. No landing WebGL
         component is mounted while the workspace is visible. */}

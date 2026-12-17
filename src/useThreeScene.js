@@ -19,9 +19,9 @@ export default function useThreeScene({root,canvas,tags,dark,paused}) {
     let reduced=motion.matches||!!navigator.connection?.saveData;
     let width=0,height=0,mx=0,my=0,lastFrame=0,elapsed=0,frames=0,pointerSeen=false;
     let renderFrame=()=>{},drawTextures=()=>{};
-    let ready=false;
+    let ready=false,tiltX=0,tiltY=0;
     const palette=darkMode=>darkMode
-      ?{paper:'#ebe4d6',ink:'#262320',muted:'#6f6759',line:'#cdc2ae',accent:'#8ea0ff',edge:'#3a352c',wash:'#dfe4ff'}
+      ?{paper:'#ebe4d6',ink:'#262320',muted:'#6f6759',line:'#cdc2ae',accent:'#334499',edge:'#3a352c',wash:'#dfe4ff'}
       :{paper:'#fdfaf3',ink:'#1d1c19',muted:'#6c6659',line:'#ded5c4',accent:'#2f47c4',edge:'#d9cfbb',wash:'#eaeeff'};
     function stop(){cancelAnimationFrame(frameId);frameId=0;lastFrame=0;}
     function loop(now){
@@ -52,30 +52,43 @@ export default function useThreeScene({root,canvas,tags,dark,paused}) {
       const surface=document.createElement('canvas');surface.width=540;surface.height=716;
       const context=surface.getContext('2d');
       context.fillStyle=colors.paper;context.fillRect(0,0,surface.width,surface.height);
-      context.fillStyle=colors.line;context.fillRect(0,0,surface.width,10);
+      context.fillStyle=colors.accent;context.fillRect(0,0,surface.width,10);
       context.strokeStyle=colors.line;context.lineWidth=2;context.strokeRect(1,1,surface.width-2,surface.height-2);
       draw(context,colors,surface.width,surface.height);
       return surface;
     }
     function lines(context,colors,x,y,widths,{gap=22,height=9,color=colors.muted}={}){
       context.fillStyle=color;
-      widths.forEach((ratio,index)=>{context.globalAlpha=index===0?.85:.45;context.fillRect(x,y+index*gap,(widths[index]??ratio)*width,height);});
+      widths.forEach((ratio,index)=>{context.globalAlpha=index===0?.85:.45;context.fillRect(x,y+index*gap,ratio*(context.canvas.width-2*x),height);});
       context.globalAlpha=1;
     }
     function drawProfile(context,colors,W){
-      context.fillStyle=colors.muted;context.font='600 17px Helvetica,Arial,sans-serif';context.fillText('STUDENT PROFILE',54,74);
+      context.fillStyle=colors.muted;context.font='600 17px Helvetica,Arial,sans-serif';context.fillText('SAMPLE PROFILE',54,74);
       context.fillStyle=colors.accent;context.beginPath();context.arc(94,166,40,0,Math.PI*2);context.fill();
       context.fillStyle=colors.paper;context.font='600 34px Georgia,serif';context.fillText('A',78,178);
-      context.fillStyle=colors.ink;context.font='400 34px Georgia,serif';context.fillText('Fictional applicant',150,160);
+      context.fillStyle=colors.ink;context.font='400 34px Georgia,serif';context.fillText('Anika Rao',150,160);
       context.fillStyle=colors.muted;context.font='400 20px Helvetica,Arial,sans-serif';context.fillText('B.Tech Computer Science',150,192);
       context.strokeStyle=colors.line;context.beginPath();context.moveTo(54,240);context.lineTo(W-54,240);context.stroke();
-      lines(context,colors,54,282,[.92,.78,.86,.64]);
-      context.fillStyle=colors.accent;context.globalAlpha=.16;context.fillRect(54,404,196,42);
-      context.globalAlpha=1;context.fillStyle=colors.accent;context.fillRect(54,404,4,42);
-      context.font='600 17px Helvetica,Arial,sans-serif';context.fillStyle=colors.accent;context.fillText('MASTER’S · CANADA',72,431);
-      lines(context,colors,54,486,[.6,.74,.5],{gap:26,height:8});
-      context.fillStyle=colors.line;context.fillRect(54,600,W-108,2);
-      context.fillStyle=colors.muted;context.font='400 16px Helvetica,Arial,sans-serif';context.fillText('Your story, kept as facts.',54,646);
+      const fields=[
+        ['STUDY GOAL','MSc in Computer Science'],
+        ['DESTINATIONS','Canada, Germany, Singapore'],
+        ['FUNDING NEED','Tuition and living expenses'],
+      ];
+      fields.forEach(([label,value],index)=>{
+        const top=292+index*104;
+        context.fillStyle=colors.muted;
+        context.font='600 16px Helvetica,Arial,sans-serif';
+        context.fillText(label,54,top);
+        context.fillStyle=colors.ink;
+        context.font='400 27px Georgia,serif';
+        context.fillText(value,54,top+35);
+      });
+      context.fillStyle=colors.wash;
+      context.fillRect(54,590,W-108,64);
+      context.fillStyle=colors.accent;
+      context.fillRect(54,590,5,64);
+      context.font='600 19px Helvetica,Arial,sans-serif';
+      context.fillText('Target intake · Fall 2027',76,629);
     }
     function drawShortlist(context,colors,W){
       context.fillStyle=colors.muted;context.font='600 17px Helvetica,Arial,sans-serif';context.fillText('SHORTLIST · 10 FOUND',54,74);
@@ -89,7 +102,7 @@ export default function useThreeScene({root,canvas,tags,dark,paused}) {
         context.fillStyle=colors.ink;context.globalAlpha=.72;context.fillRect(154,top+8,title*(W-230),14);
         context.globalAlpha=.4;context.fillRect(154,top+36,sub*(W-230),9);
         context.globalAlpha=1;
-        context.fillStyle=highlight?colors.accent:colors.line;context.fillRect(154,top+58,86,10);
+        context.fillStyle=highlight?colors.accent:colors.line;context.fillRect(154,top+74,86,3);
         context.fillStyle=colors.muted;context.font='400 15px Helvetica,Arial,sans-serif';context.fillText(index===0?'Funding and intake quoted':'Source lead',154,top+62);
       });
       context.fillStyle=colors.line;context.fillRect(54,660,W-108,2);
@@ -122,6 +135,16 @@ export default function useThreeScene({root,canvas,tags,dark,paused}) {
         {z:0,draw:drawShortlist,label:'Shortlist',offset:[0,-.1]},
         {z:-.62,draw:drawExcerpt,label:'Official excerpt',offset:[0,-.2]},
       ];
+      // One soft contact shadow per sheet. All three planes share a single
+      // texture, so the stack needs no real-time shadow map or extra lights.
+      const shadowCanvas=document.createElement('canvas');
+      shadowCanvas.width=400;shadowCanvas.height=510;
+      const shadowContext=shadowCanvas.getContext('2d');
+      shadowContext.shadowBlur=22;
+      shadowContext.shadowColor='rgba(22,25,46,.55)';
+      shadowContext.fillRect(36,36,328,438);
+      shadowContext.clearRect(36,36,328,438);
+      const shadowTexture=new THREE.CanvasTexture(shadowCanvas);
       const documents=pages.map((page,index)=>{
         const surface=documentTexture(page.draw,palette(!!settings.current.dark));
         const texture=new THREE.CanvasTexture(surface);
@@ -131,7 +154,10 @@ export default function useThreeScene({root,canvas,tags,dark,paused}) {
         const sheet=new THREE.Mesh(new THREE.BoxGeometry(3.02,4.02,.035),new THREE.MeshBasicMaterial({color:palette(!!settings.current.dark).edge}));
         const face=new THREE.Mesh(new THREE.PlaneGeometry(3,4),material);
         face.position.z=.02;
-        sheet.add(face);group.add(sheet);
+        const shadow=new THREE.Mesh(new THREE.PlaneGeometry(3.66,4.66),
+          new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,opacity:.5,depthWrite:false}));
+        shadow.position.set(.025,-.035,-.025);
+        sheet.add(face,shadow);group.add(sheet);
         const label=document.createElement('div');
         label.className='landing-stack-label';label.dataset.layer=index===0?'profile':index===1?'shortlist':'excerpt';
         label.textContent=page.label;labelLayer.appendChild(label);
@@ -162,32 +188,37 @@ export default function useThreeScene({root,canvas,tags,dark,paused}) {
       renderFrame=t=>{
         if(disposed||!renderer||document.hidden)return;
         const s=motion.matches?.55:separation(t);
-        const mobile=width<=800;
+        const mobile=width<=820;
         const eased=s<.5?2*s*s:1-Math.pow(-2*s+2,2)/2;
         documents.forEach((document,index)=>{
-          const spread=[.42,-.02,-.5][index]*eased*1.15;
-          document.sheet.position.set((index-1)*-.05+eased*(index===0?-.06:index===2?.06:0),document.page.offset[1]+eased*(index===0?.16:index===2?-.2:0),document.page.z+spread);
-          document.sheet.rotation.set(index===1?0:.04*(index===0?1:-1),index===1?eased*-.02:(index===0?-.07-eased*.1:.07+eased*.12),0);
+          const layer=index-1;
+          const spread=-layer*eased*.32;
+          document.sheet.position.set(layer*(.46+.24*eased),document.page.offset[1]+layer*(.28+.12*eased),document.page.z+spread);
+          document.sheet.rotation.set(.04,-.12+layer*.09,layer*-.10);
           const depth=document.sheet.position.z;
-          document.label.style.opacity=String(index===2?Math.max(0,eased*1.1-.15):Math.max(0,.15+eased*.85));
+          document.label.style.opacity=String(.85+.15*eased);
           document.label.dataset.depth=depth.toFixed(2);
         });
-        group.rotation.y=mx*.09+Math.sin(t*.07)*.015;
-        group.rotation.x=-my*.07;
-        group.position.y=mobile?(width<=420?1.46:1.58):-.05;
-        group.position.x=mobile?0:.92;
-        group.scale.setScalar(mobile?.68:.94);
+        tiltX+=(mx-tiltX)*.09;tiltY+=(my-tiltY)*.09;
+        group.rotation.y=-.24+(reduced?0:tiltX*.22+Math.sin(t*.35)*.025);
+        group.rotation.x=.09-(reduced?0:tiltY*.14);
+        // Fit the stack between the navigation and the headline on short and tall phones.
+        const mobileHeight=width<=360?340:width<=460?400:450;
+        const mobileScale=Math.min(.68,(mobileHeight-115)*1.45/height,width*1.38/height);
+        group.position.y=mobile?(height-mobileHeight-68)*3.72/height:-.05;
+        group.position.x=mobile?0:Math.min(3.8,camera.aspect*1.58);
+        group.scale.setScalar(mobile?mobileScale:Math.min(.88,camera.aspect*.58));
         camera.position.z=mobile?12.2:10.5;
         camera.lookAt(0,0,0);
         scene.updateMatrixWorld();camera.updateMatrixWorld();
         // Labels sit outside the paper edge and step down the stack, so they
         // never cover the document they describe.
-        const labelOffsets=[[96,86],[96,0],[96,-96]];
+        const labelOffsets=[[96,92],[96,0],[96,-92]];
         documents.forEach((document,index)=>{
           vector.setFromMatrixPosition(document.face.matrixWorld);vector.project(camera);
           const x=(vector.x*.5+.5)*width,y=(-vector.y*.5+.5)*height;
           const [dx,dy]=labelOffsets[index];
-          document.label.style.left=`${Math.max(64,Math.min(width-70,x+(mobile?dx:230)))}px`;
+          document.label.style.left=`${Math.max(64,Math.min(width-70,x+(mobile?dx:width*.105)))}px`;
           document.label.style.top=`${Math.max(36,Math.min(height-30,y+dy))}px`;
         });
         cv.style.opacity=String(Math.max(.2,1-Math.min(host.scrollTop/Math.max(height,1),2)*.42));

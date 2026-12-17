@@ -1,17 +1,4 @@
-/* ScholarX: editorial typography, forest panels and a quiet research canvas. */
-.app-shell {
-  --bg:#fcfdfb; --surface:#f1f4ef; --hover:#eaf0e7; --line:#e0e7dd;
-  --text:#1b3026; --muted:#69766b; --subtle:#7b877e; --green:#286346;
-  --accent:#28794c; --chat:#f4f6f0; --bubble:#fff; --outgoing:#e1f0d6;
-  --selected:#e9efe4; --rail:#122e26;
-  grid-template-columns:72px 300px minmax(0,1fr);
-}
-.app-shell.theme-dark {
-  --bg:#13221c; --surface:#1b2c23; --hover:#22372b; --line:#304337;
-  --text:#e8eee5; --muted:#b1beaf; --subtle:#97a791; --green:#c2e9ad;
-  --accent:#bfe8a5; --chat:#101e18; --bubble:#203329; --outgoing:#314d31;
-  --selected:#253d2c; --rail:#0b1b14;
-}
+/* Layout and spacing for the workspace. Colours come from the shared theme. */
 .rail {background:var(--rail);border-color:#ffffff0c;padding-top:24px}
 .brand-symbol {width:37px;height:37px;border-radius:12px;background:#d2f2b8;color:#193b27;font-size:30px;box-shadow:0 0 24px #b7e99818}
 .rail .icon-button {color:#a6b9a9;border-radius:13px}
@@ -20,7 +7,7 @@
 .rail-items .active,.theme-dark .rail-items .active {background:#d2f2b8;color:#163725;box-shadow:0 4px 15px #0002}
 .nav-count {background:#d2edb6;color:#173b26}
 .rail .user-avatar {background:#314e3b;color:#d7f2c3;border:1px solid #57715c}
-.sidebar {--bg:#1b372c;--surface:#244336;--hover:#2c4b3b;--line:#ffffff12;--text:#f1f5eb;--muted:#b6c7b6;--subtle:#a1b9a3;--green:#d2edb6;--accent:#d2edb6;--selected:#2c4a38;background:var(--bg);color:var(--text)}
+
 .sidebar-header {padding:26px 19px 23px 24px}
 .sidebar-header h1 {font-size:29px;font-weight:650;letter-spacing:-1.4px;gap:9px}
 .small-brand {font-size:8px;letter-spacing:2px;color:#bad3b4;font-weight:550}

@@ -1,7 +1,6 @@
 import {researchBudgetMs,withinBudget,draftBudgetMs} from './research-delivery.js';
-import {researchCoverage} from './research-quality.js';
+import {researchCoverage,evidenceCoverage} from './research-quality.js';
 import {statedIntake} from './field-evidence.js';
-import {discoveryResults,shortlistLeads} from '../shared/discovery-results.js';
 export const phases=['profile','discovery','eligibility','rank','draft','summary'];
 const owners=['arjun','nova','sage','mira','leo','mira'];
 const stages=['profile','discover','verify','rank','draft','done'];
@@ -97,19 +96,18 @@ export async function orderedPipeline(session,emit,parentSignal,deps,{finish=fal
     catch(error){
      if(parentSignal.aborted)throw error;
      if(error.code==='RUN_BUDGET'||work.signal.aborted)throw error;
-     receipt.checked=true;receipt[mode+'Done']=true;receipt.state=/HTTP (?:404|410)|ENOTFOUND|NXDOMAIN/i.test(error.message)?'dead':'partial';receipt.reason=error.name==='TimeoutError'?'Candidate time limit reached (45 seconds).':error.message;
+     receipt.checked=true;receipt[mode+'Done']=true;receipt.state=/HTTP (?:404|410)|ENOTFOUND|NXDOMAIN/i.test(error.message)?'dead':'partial';receipt.reason=error.name==='TimeoutError'?'Candidate time limit reached.':error.message;
     }finally{receipt.spentMs=(receipt.spentMs||0)+Date.now()-began;delete receipt.activeSince;delete p.currentCandidate;delete p.candidateDeadlineAt;emit({type:'run',run:session.run});checkpoint();}
    };
    for(const candidate of session.run.candidates||[]){
     if(!budgetAvailable())break;
     await check(candidate);
-    // Give one promising source an early critic slot. The usual audit still
-    // decides whether its claims qualify, and its receipt prevents a second audit.
-    if(!deps.progressiveChecks||!budgetAvailable()||Object.values(p.checks).some(r=>r.auditDone))continue;
+    // Publish the first review promptly and audit potential matches as they arrive.
+    if(!deps.progressiveChecks||!budgetAvailable()||session.opportunities.some(o=>o.recommended))continue;
     const url=p.checks[candidate.url]?.officialUrl||candidate.url;
     const item=session.opportunities.find(o=>o.url===url);
     if(item?.identity_verified&&!item.integrity_checked&&!item.preference_mismatch&&item.eligibility!=='not_eligible'&&item.deadline_state!=='expired'
-      &&item.claims?.funding?.quote&&statedIntake(item.claims?.deadline?.quote)){
+      &&((item.claims?.funding?.quote&&statedIntake(item.claims?.deadline?.quote))||!Object.values(p.checks).some(r=>r.auditDone))){
      await check(candidate,'audit');
     }
    }
@@ -118,6 +116,19 @@ export async function orderedPipeline(session,emit,parentSignal,deps,{finish=fal
     const position=c=>{const index=priority.indexOf(p.checks[c.url]?.officialUrl||c.url);return index<0?Infinity:index;};
     candidates.sort((a,b)=>position(a)-position(b));
     for(const candidate of candidates){if(!budgetAvailable()||deps.auditedEnough?.())break;await check(candidate,'audit');}
+   }
+   // A single missing decision fact can block an otherwise useful result.
+   // Spend one focused pass per such source before replacement discovery or
+   // application paperwork consumes the remaining provider allowance.
+   if(deps.progressiveChecks&&deps.priority){
+    for(const url of deps.priority()){
+     if(!budgetAvailable())break;
+     const candidate=session.run.candidates.find(c=>(p.checks[c.url]?.officialUrl||c.url)===url);
+     const item=session.opportunities.find(o=>o.url===url);
+     if(!candidate||!item?.integrity_checked)continue;
+     const coverage=evidenceCoverage(item);
+     if(coverage.funding!==coverage.deadline)await check(candidate,'decision');
+    }
    }
    const checked=Object.values(p.checks).filter(r=>r.checked),invalid=checked.filter(r=>['dead','ineligible'].includes(r.state));
    const valid=checked.length-invalid.length;
@@ -168,17 +179,34 @@ export async function orderedPipeline(session,emit,parentSignal,deps,{finish=fal
    enter(5);const coverage=researchCoverage(session.opportunities,!!session.draft&&session.draftMeta?.method!=='profile-template');
    session.run.coverage=coverage;session.run.status=coverage.complete?'completed':'partial';session.run.completedAt=Date.now();session.run.finalizing=false;
    const partial=Math.max(0,coverage.recommended-coverage.ready);
-   const recommended=session.opportunities.filter(o=>o.recommended);
-   const sourceLeads=shortlistLeads(discoveryResults(session.opportunities,session.run),recommended).length;
    const found=session.run.candidates?.length||(session.run.foundCount??session.opportunities.length);
    // A zero-match result must explain itself: what was checked, why nothing
    // qualified, and one relevant next step. Never pad the list.
    const brief=session.run.researchBrief||session.researchBrief||{};
    const queries=(session.run.queries||[]).length;
-   const zeroNote=coverage.reviewed===0?`\n\nI checked ${queries?`${queries} discovery quer${queries===1?'y':'ies'}`:'the planned discovery queries'}${brief.goal?` for ${brief.goal}`:''}${brief.destinations?.length?` in ${brief.destinations.join(', ')}`:''}. Nothing qualified because no discovered page provided an official, reviewable programme source${found?` (${found} lead${found===1?'':'s'} saved, none reviewed)`:' (no usable leads were returned)'}${p.stopReason?`; ${p.stopReason}`:''}. Next step: broaden one preference — add a second country, a related subject, or the next intake — then start a new research run. I will not list an unverified programme, amount or deadline to fill the space.`:'';
    if(!p.summaryPosted){
+    const title=coverage.complete?'Complete':coverage.recommended
+      ?`Partial results · ${coverage.ready} with all four source checks, ${partial} with missing details`
+      :'Partial results · no verified recommendation';
+    const checked=Object.values(p.checks).filter(receipt=>receipt.checked).length;
+    const summary=[
+     `**${title}**`,
+     `${found} source leads found (10 required) · ${checked} checked · ${coverage.reviewed} independently reviewed · ${coverage.recommended}/5 recommendations`,
+    ];
+    if(!coverage.reviewed){
+     const scope=[brief.goal,brief.destinations?.join(', ')].filter(Boolean).join(' in ');
+     if(queries)summary.push(`I checked ${queries} discovery quer${queries===1?'y':'ies'}${scope?' for '+scope:''}.`);
+     summary.push(found?'Independent verification is incomplete. Open All found to inspect the saved sources.'
+       :'The searches returned no usable programme sources. Try a related subject or a different intake.');
+    }else if(!coverage.recommended){
+     summary.push('No eligible result has both verified funding and an intake date. Open All found to see which details still need confirmation.');
+    }
+    if(p.stopReason)summary.push(p.stopReason);
+    const gaps=coverage.items.filter(item=>!item.complete).map(item=>`- **${item.name}** · ${item.missing.join(', ')}`);
+    if(gaps.length)summary.push(gaps.join('\n'));
+    if(session.draft)summary.push('One draft saved for your review. Nothing has been submitted.');
     p.summaryPosted=true;
-    emit({type:'message',message:{agent:'mira',status:true,content:`**${coverage.complete?'Complete':`Partial (${coverage.ready} verified, ${partial} partial)`}**\n\n${found} source leads found (10 required) · ${Object.values(p.checks).filter(r=>r.checked).length} checked · ${coverage.reviewed} independently reviewed · ${coverage.recommended}/5 recommendations${sourceLeads?` · ${sourceLeads} additional source lead${sourceLeads===1?'':'s'} visible in Matches`:''} · ${session.draft?'One draft saved':'Draft Missing: no reviewed match available'}.${zeroNote}\n\n${p.stopReason&&!zeroNote?`Stopped within the run budget: ${p.stopReason}\n\n`:''}${coverage.items.filter(o=>!o.complete).map(o=>`- **${o.name}**: ${o.missing.join('; ')}.`).join('\n')}\n\nReview student eligibility gaps and check the official sources before applying. Draft only; nothing has been submitted.`}});
+    emit({type:'message',message:{agent:'mira',status:true,content:summary.join('\n\n')}});
    }
    done(5,{outcome:session.run.status,verified:coverage.ready,partial});
    p.finished=true;session.run.stage='done';session.run.progress=coverage.complete?100:95;session.run.message=coverage.complete?'Your research pack is ready.':'Partial findings saved. This run has finished.';

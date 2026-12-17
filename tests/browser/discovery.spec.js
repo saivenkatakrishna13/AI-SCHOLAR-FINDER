@@ -49,6 +49,9 @@ test('leads, reviewed pages and verified recommendations carry distinct labels',
  await expect(page.locator('.mx-detail .mx-decision.verified')).toContainText('Verified recommendation');
  await expect(page.locator('.opportunity-card[data-kind=reviewed]')).toContainText('Funding unconfirmed');
  await expect(page.getByText('No funding',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Recommendations 1',exact:true}).click();
+ await expect(page.locator('.opportunity-card')).toHaveCount(1);
+ await expect(page.locator('.opportunity-card .mx-decision.verified')).toBeVisible();
 });
 
 test('an opened result explains the biggest gap, the evidence and the next step',async({page})=>{

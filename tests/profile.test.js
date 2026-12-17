@@ -65,3 +65,12 @@ test('searches broaden only to supplied interests and recommendations respect co
  const brief=researchBrief({...art,interests:'Human-computer interaction, User experience'});const queries=discoveryQueries(['CS admission','computer science funding'],brief);assert.ok(queries[1].includes('Human-computer interaction'));assert.ok(!queries.join(' ').includes('computer science'));
  assert.equal(countryPreferenceMatch('Estonia',['Finland','Sweden']),'outside_preferences');assert.equal(countryPreferenceMatch('The Netherlands',['Netherlands']),'matched');assert.equal(countryPreferenceMatch('UK',['United Kingdom']),'matched');assert.equal(countryPreferenceMatch('Sweden',['Europe']),'unknown');
 });
+
+test('the first searches cover each destination with the requested subject and both decision facts',()=>{
+ const brief=researchBrief({...science,countries:'Canada, Germany, Singapore',interests:'Robotics'});
+ const queries=discoveryQueries([],brief);
+ for(const [index,country] of brief.destinations.entries()){
+  assert.match(queries[index],/Computer Science master international funding admission deadline/);
+  assert.ok(queries[index].includes(country));
+ }
+});

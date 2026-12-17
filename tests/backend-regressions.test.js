@@ -293,8 +293,8 @@ test('a zero-match run explains what was checked and gives one next step',async(
   const summary=events.filter(event=>event.type==='message').at(-1).message.content;
   assert.match(summary,/I checked 1 discovery query/,'what was checked is stated');
   assert.match(summary,/M\.A\. Musicology/);assert.match(summary,/Iceland/);
-  assert.match(summary,/no discovered page provided an official, reviewable programme source/,'why nothing qualified is stated');
-  assert.match(summary,/Next step:/,'one relevant next step is given');
+  assert.match(summary,/no usable programme sources/,'why nothing qualified is stated');
+  assert.match(summary,/Try a related subject or a different intake/,'one relevant next step is given');
   assert.doesNotMatch(summary,/(?:\$|€|£)\s*\d|deadline is 20\d{2}/i,'no invented amount or deadline fills the empty list');
 });
 

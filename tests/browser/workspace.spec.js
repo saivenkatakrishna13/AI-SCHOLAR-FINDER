@@ -133,7 +133,7 @@ test('a finished partial pipeline opens saved matches and only an explicit fresh
  const requests=[];await page.route('**/api/research',route=>{requests.push(route.request().postDataJSON());return route.fulfill({status:202,json:{run:{status:'running',stage:'profile',progress:5}}});});
  await page.goto('/app');await page.locator('.run-strip').getByRole('button',{name:'View matches',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Your next possibilities',exact:true})).toBeVisible();
- await expect(page.getByRole('button',{name:/^Resume research$|^Verify missing details$/})).toHaveCount(0);await expect(page.locator('.opportunity-card .status-pill')).toHaveText('Not confirmed');expect(requests).toEqual([]);
+ await expect(page.getByRole('button',{name:/^Resume research$|^Verify missing details$/})).toHaveCount(0);await expect(page.locator('.opportunity-card .mx-decision')).toHaveText('Not confirmed');expect(requests).toEqual([]);
  await page.getByRole('button',{name:'Start new research',exact:true}).click();await expect.poll(()=>requests.length).toBe(1);expect(requests[0]).toMatchObject({resume:false,mode:'research'});
 });
 test('appearance is accessible on phones and persists across reloads and workspaces',async({page})=>{

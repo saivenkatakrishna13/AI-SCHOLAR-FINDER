@@ -137,7 +137,8 @@
   .scholar-landing .landing-hero-copy{width:100%;max-width:560px;background:linear-gradient(180deg,transparent,var(--bg) 18%)}
   .scholar-landing h1{font-size:clamp(36px,8.4vw,52px);letter-spacing:-1.2px}
   .scholar-landing .landing-eyebrow{font-size:9px;margin-bottom:14px;letter-spacing:2px}
-  .scholar-landing .landing-scene-caption{bottom:34px;right:7vw;font-size:8.5px;max-width:46%}
+  .scholar-landing .landing-scene-caption{bottom:32px;right:7vw;font-size:10px;max-width:86%}
+  .scholar-landing .landing-scroll{display:none}
   .scholar-landing .landing-scene-caption small{font-size:6.5px;letter-spacing:.6px}
   .scholar-landing .landing-scroll{bottom:28px;left:7vw;font-size:7.5px;max-width:42%;line-height:1.8;gap:9px}
   .scholar-landing .landing-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -188,3 +189,4 @@
    ink so it stays readable next to it. */
 .scholar-landing[data-theme=dark] .landing-nav-launch{color:#c2ccff;border-color:#3b4566}
 .scholar-landing[data-theme=dark] .landing-nav-launch:hover{background:#1a1f31;color:#e9edff;border-color:#93a4ff}
+.scholar-landing .landing-scene{background:radial-gradient(ellipse at 76% 48%,color-mix(in srgb,var(--accent) 9%,transparent),transparent 42%)}

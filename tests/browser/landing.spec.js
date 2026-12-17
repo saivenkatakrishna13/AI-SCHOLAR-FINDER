@@ -15,22 +15,22 @@ test('landing is first, uses the supplied sections, and never starts research',a
  await expect(page.locator('.landing-agent-card')).toHaveCount(5);await expect(page.getByRole('region',{name:'Example failure recovery workflow'})).toBeAttached();
  await page.getByRole('link',{name:'How it works',exact:true}).click();await expect(page.getByRole('heading',{name:'Five specialists. One direction.'})).toBeInViewport();
  expect(requests).toEqual([]);expect(errors).toEqual([]);
- await page.emulateMedia({colorScheme:'dark'});
+ await page.emulateMedia({colorScheme:'light'});
  await page.getByRole('button',{name:'Switch to dark mode',exact:true}).click();
  await expect(page.locator('.scholar-landing')).toHaveAttribute('data-theme','dark');
  await page.reload();
- await expect(page.locator('.scholar-landing')).toHaveAttribute('data-theme','light');
+ await expect(page.locator('.scholar-landing')).toHaveAttribute('data-theme','dark');
  expect(await page.evaluate(()=>localStorage.getItem('tetranoodle.appearance.v1'))).toBe('dark');
 });
 
 test('launch and Home preserve workspace, unsent chat, tabs, resume research, and shared appearance',async({page})=>{
  await page.emulateMedia({colorScheme:'dark'});await fixture(page);let resumes=0;
  await page.route('**/api/research',route=>{resumes++;expect(route.request().postDataJSON()).toMatchObject({sessionId:id,resume:true});return route.fulfill({status:202,json:{run:{status:'running',stage:'verify',progress:40}}});});
- await page.goto(`/?workspace=${id}`);await expect(page.locator('.scholar-landing')).toHaveAttribute('data-theme','light');
- await page.getByRole('button',{name:'Switch to dark mode',exact:true}).click();await page.getByRole('button',{name:'Switch to light mode',exact:true}).click();
+ await page.goto(`/?workspace=${id}`);await expect(page.locator('.scholar-landing')).toHaveAttribute('data-theme','dark');
+ await page.getByRole('button',{name:'Switch to light mode',exact:true}).click();
  await page.getByRole('link',{name:'Launch app',exact:true}).click();await expect(page).toHaveURL(new RegExp(`/app\\?workspace=${id}$`));
  await expect(page.locator('.scholar-landing')).toHaveCount(0);await expect(page.locator('.landing-canvas')).toHaveCount(0);
- await expect(page.getByRole('textbox',{name:'Message your team'})).toBeVisible();await expect(page.locator('.main-panel')).toHaveCSS('background-color','rgb(244, 240, 232)');
+ await expect(page.getByRole('textbox',{name:'Message your team'})).toBeVisible();await expect(page.locator('.main-panel')).toHaveCSS('background-color','rgb(247, 243, 234)');
  await page.getByRole('textbox',{name:'Message your team'}).fill('Keep this unsent question.');
  await page.getByRole('link',{name:'Home',exact:true}).click();await expect(page).toHaveURL(new RegExp(`/\\?workspace=${id}$`));
  await expect(page.locator('.scholar-landing')).toBeVisible();await expect(page.getByRole('textbox',{name:'Message your team'})).not.toBeVisible();

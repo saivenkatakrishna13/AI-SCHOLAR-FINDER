@@ -9,7 +9,7 @@ test('matches show source labels, score components, cost gaps, deadline urgency 
  const s=await fixture(page);await page.route(`**/api/sessions/${id}/checklist`,r=>{const body=r.request().postDataJSON();s.checklist[body.id]=body.done;return r.fulfill({json:{checklist:s.checklist}});});
  await page.getByRole('button',{name:'Your matches',exact:true}).click();await page.getByLabel('Sort matches').selectOption('urgency');
  await page.getByText('Source evidence & research priority',{exact:true}).click();await expect(page.locator('.evidence-content .verification-badge.verified')).toHaveCount(3);await expect(page.locator('.evidence-content .verification-badge.missing')).toHaveCount(1);
- await expect(page.getByRole('definition')).toHaveCount(4);await expect(page.locator('.official-match-source')).toContainText(url);await expect(page.locator('.field-verification .verification-badge.missing')).toHaveCount(1);
+ await expect(page.getByRole('definition')).toHaveCount(4);await expect(page.locator('.official-match-source')).toHaveAttribute('href',url);await expect(page.locator('.field-verification .verification-badge.missing')).toHaveCount(1);
  await page.getByText('Fit score breakdown',{exact:true}).click();await expect(page.locator('.score-breakdown')).toContainText('22/30');await expect(page.locator('.score-breakdown')).toContainText('-5');
  await page.getByText('Funding fit & remaining gap',{exact:true}).click();await expect(page.getByText('Missing: sourced cost comparison',{exact:true})).toBeVisible();
  await page.getByText('Application checklist & timeline',{exact:true}).click();await page.locator('.application-checklist input').check();await expect(page.locator('.application-checklist input')).toBeChecked();await page.reload();await page.getByRole('button',{name:'Your matches',exact:true}).click();await page.getByText('Application checklist & timeline',{exact:true}).click();await expect(page.locator('.application-checklist input')).toBeChecked();
@@ -107,8 +107,15 @@ test('unverified leads do not present a legacy intake-fit claim or confirmed cou
 test('all ten discovered sources remain visible and provisional top-five leads never appear verified',async({page})=>{
  const state=await fixture(page);
  state.run={...state.run,pipeline:{finished:true},foundCount:10,discovered:Array.from({length:10},(_,i)=>({name:i?'Source '+i:'Fixture Programme',university:i?'Provider '+i:'Fixture Provider',country:i%2?'Germany':'Finland',url:i?`https://example${i}.edu/source`:url,state:'partial',attempted:true,reason:'Source check timed out.'}))};
- await page.reload();await page.getByRole('button',{name:'Your matches',exact:true}).click();await expect(page.locator('.opportunity-card')).toHaveCount(5);await expect(page.getByText(/4 additional source leads included for review/)).toBeVisible();await expect(page.locator('.rank-badge').filter({hasText:'SOURCE LEAD'})).toHaveCount(4);
- const leads=page.locator('.opportunity-card').filter({has:page.locator('.rank-badge').filter({hasText:'SOURCE LEAD'})});await expect(leads.locator('.field-verification .verification-badge.verified')).toHaveCount(0);for(const button of await leads.getByRole('button',{name:'Review source first',exact:true}).all())await expect(button).toBeDisabled();
- await page.getByRole('button',{name:'All found 10',exact:true}).click();await expect(page.locator('.opportunity-card')).toHaveCount(10);await expect(page.locator('.opportunity-card a.official-match-source')).toHaveCount(10);await expect(page.locator('.match-reason').filter({hasText:'This source needs an official evidence check'})).toHaveCount(9);
+ await page.reload();
+ await page.getByRole('button',{name:'Your matches',exact:true}).click();
+ await expect(page.locator('.opportunity-card')).toHaveCount(10);
+ await expect(page.locator('.opportunity-card a.official-match-source')).toHaveCount(10);
+ await expect(page.locator('.opportunity-card .mx-decision.lead')).toHaveCount(9);
+ await expect(page.locator('.opportunity-card .mx-decision.verified')).toHaveCount(0);
+ await page.getByRole('button',{name:'Recommendations 0',exact:true}).click();
+ await expect(page.locator('.opportunity-card')).toHaveCount(0);
+ await page.getByRole('button',{name:'All found 10',exact:true}).click();
+ await expect(page.locator('.opportunity-card')).toHaveCount(10);
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

@@ -71,7 +71,7 @@ export default function Landing({appearanceControls,onLaunch,scrollPosition}) {
         <div className="stack-shadow"/>
         <div className="stack-card stack-excerpt"><span>OFFICIAL SOURCE · EXCERPT</span><i/><i/><i/><b>“The award covers full tuition for the 2027 intake.”</b></div>
         <div className="stack-card stack-shortlist"><span>SHORTLIST · 10 FOUND</span><i/><i/><i/></div>
-        <div className="stack-card stack-profile"><span>STUDENT PROFILE</span><em>A</em><b>Fictional applicant</b><i/><i/></div>
+        <div className="stack-card stack-profile"><span>SAMPLE PROFILE</span><em>A</em><b>Anika Rao</b><i/><i/></div>
       </div>
       <canvas ref={canvas} className="landing-canvas"/>
       <div ref={tags} className="landing-tags"/>
@@ -97,7 +97,7 @@ export default function Landing({appearanceControls,onLaunch,scrollPosition}) {
         </div>
         <div className="landing-trust"><span><Check size={12}/> Official sources</span><span><Check size={12}/> Funding shown with its evidence</span><span><Check size={12}/> Nothing submitted for you</span></div>
       </div>
-      <div className="landing-scene-caption"><span className="landing-scene-dot"/>{live.status==='running'?'Your research team is working':live.status==='interrupted'?'Findings saved · research interrupted':'Your profile · shortlist · official excerpt'}<small>{live.status==='running'?'Live workspace activity':'Three layers of one decision'}</small></div>
+      {(live.status==='running'||live.status==='interrupted')&&<div className="landing-scene-caption"><span className="landing-scene-dot"/>{live.status==='running'?'Your research team is working':'Findings saved · research interrupted'}</div>}
       <a className="landing-scroll" href="#landing-agents">SEE HOW THE RESEARCH WORKS <ArrowDown size={14}/></a>
     </section>
 

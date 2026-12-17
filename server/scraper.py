@@ -25,7 +25,7 @@ def read_page(args):
     from scrapling.fetchers import Fetcher
     url = public_url(args['url'])
     for _ in range(6):
-        page = Fetcher.get(url, follow_redirects=False, timeout=20, retries=2)
+        page = Fetcher.get(url, follow_redirects=False, timeout=8, retries=1)
         if page.status in (301, 302, 303, 307, 308):
             location = page.headers.get('location') or page.headers.get('Location')
             if not location:

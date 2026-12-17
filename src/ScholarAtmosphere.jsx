@@ -34,7 +34,7 @@ export default memo(function ScholarAtmosphere({dark=false,active=false}){
   const point=(curve,t)=>{const u=1-t;return {x:(u*u*u*curve[0][0]+3*u*u*t*curve[1][0]+3*u*t*t*curve[2][0]+t*t*t*curve[3][0])*width,y:(u*u*u*curve[0][1]+3*u*u*t*curve[1][1]+3*u*t*t*curve[2][1]+t*t*t*curve[3][1])*height};};
   function draw(){
    context.clearRect(0,0,width,height);
-   const rgb=dark?'198,166,107':'140,106,52',energy=activity.current?1.22:1;
+   const rgb=dark?'132,152,245':'71,91,177',energy=activity.current?1.22:1;
    curves.slice(0,small?4:6).forEach((curve,i)=>{
     const shift=Math.sin(time*.13+i)*5;
     context.save();context.translate(shift,Math.cos(time*.1+i)*4);

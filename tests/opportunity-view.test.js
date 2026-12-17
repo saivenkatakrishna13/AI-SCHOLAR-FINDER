@@ -45,7 +45,7 @@ test('each result offers one next action a student can take now',()=>{
   assert.equal(nextAction(verified).label,'Prepare draft');
   assert.equal(nextAction(noFunding).label,'Check funding on the official site');
   assert.equal(nextAction(lead).kind,'source');
-  assert.equal(nextAction(lead).label,'Open the official page');
+  assert.equal(nextAction(lead).label,'Open source website');
   assert.equal(nextAction({...verified,integrity_checked:false}).label,'Review source first');
   for(const action of [nextAction(verified),nextAction(noFunding),nextAction(lead),nextAction(null)])
     assert.ok(action.reason&&action.label,'every action explains itself');

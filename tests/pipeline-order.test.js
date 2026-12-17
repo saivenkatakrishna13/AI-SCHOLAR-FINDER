@@ -56,7 +56,7 @@ test('progressive eligibility checks every source before critic work and limits 
  s.deps.auditedEnough=()=>passes.filter(p=>p==='audit').length>=5;
  s.deps.priority=()=>s.session.run.candidates.slice(0,5).map(c=>c.url);
  await orderedPipeline(s.session,s.emit,new AbortController().signal,s.deps);
- assert.deepEqual(passes,[...Array(10).fill('initial'),...Array(5).fill('audit'),...Array(5).fill('details')]);
+ assert.deepEqual(passes,[...Array(10).fill('initial'),...Array(5).fill('audit'),...Array(5).fill('decision'),...Array(5).fill('details')]);
  assert.deepEqual(trace(s.events),['profile','discovery','eligibility','rank','draft','summary']);assert.equal(s.session.run.pipeline.finished,true);
  assert.match(s.session.messages.at(-1).content,/10 checked · 5 independently reviewed/);
 });
@@ -81,7 +81,7 @@ test('only dead or clearly ineligible candidates permit one Nova shortfall round
 });
 test('candidate timeout is partial, not dead, and never triggers Nova repair',async()=>{
  const s=setup(1);let signal;s.deps.check=async(_c,_receipt,child)=>{signal=child;return new Promise(()=>{});};
- await orderedPipeline(s.session,s.emit,new AbortController().signal,s.deps,{candidateMs:10});const receipt=Object.values(s.session.run.pipeline.checks)[0];assert.equal(signal.aborted,true);assert.equal(receipt.state,'partial');assert.equal(receipt.checked,true);assert.match(receipt.reason,/45-second|45 seconds/);assert.equal(s.calls.includes('nova-repair'),false);assert.equal(s.session.run.pipeline.finished,true);
+ await orderedPipeline(s.session,s.emit,new AbortController().signal,s.deps,{candidateMs:10});const receipt=Object.values(s.session.run.pipeline.checks)[0];assert.equal(signal.aborted,true);assert.equal(receipt.state,'partial');assert.equal(receipt.checked,true);assert.match(receipt.reason,/Candidate time limit reached/);assert.equal(s.calls.includes('nova-repair'),false);assert.equal(s.session.run.pipeline.finished,true);
 });
 test('tool budget terminates gracefully, produces one final summary and never exceeds its limit',async()=>{
  const s=setup();const p=pipelineState(s.session);p.maxToolCalls=2;

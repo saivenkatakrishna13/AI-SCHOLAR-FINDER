@@ -53,9 +53,10 @@ export function discoveryQueries(queries,brief,limit=9){
  const planned=queries.length?queries:Array.from({length:limit},(_,i)=>topics[i%topics.length]);
  return planned.slice(0,limit).map((query,index)=>{
   const related=brief.related_subjects||[];
-  const subject=(index%2&&related.length?related[Math.floor(index/2)%related.length]:brief.subject||brief.goal).split(/\s+/).slice(0,8).join(' ');
+  const subject=((queries.length||index>=brief.destinations.length)&&index%2&&related.length?related[Math.floor(index/2)%related.length]:brief.subject||brief.goal).split(/\s+/).slice(0,8).join(' ');
   const country=brief.destinations[index%brief.destinations.length];
-  const hints=String(query).toLowerCase().match(/scholarships?|funding|stipend|tuition|fees|assistantships?|studentships?|fellowships?|international|admission|requirements?|eligibility|research|vacancies|positions?|financial|aid/g)||[];
+  const firstPass=!queries.length&&index<brief.destinations.length;
+  const hints=String(firstPass?'international funding admission deadline':query).toLowerCase().match(/scholarships?|funding|stipend|tuition|fees|assistantships?|studentships?|fellowships?|international|admission|deadline|requirements?|eligibility|research|vacancies|positions?|financial|aid/g)||[];
   const terms=[...new Set(hints)].slice(0,4).join(' ');
   const cycle=brief.intake?.match(/\b20\d{2}\b/)?.[0]||String(new Date().getUTCFullYear()+1);
   return `${subject} ${levelWord} ${terms|| (index%2?'scholarship funding':'program admission')} ${brief.intake_term||''} ${cycle} ${country}${domains[country.toLowerCase()]?` site:${domains[country.toLowerCase()]}`:''}`.replace(/\s+/g,' ').trim();

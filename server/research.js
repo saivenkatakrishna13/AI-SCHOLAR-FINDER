@@ -21,7 +21,7 @@ import {orderedPipeline,pipelineState} from './pipeline-state.js';
 import {fieldEvidenceSupported} from './field-evidence.js';
 import {evidenceCoverage,researchCoverage,distinctProgramPages,focusedExcerpt,candidateExcerpt,sourcedRecommendation} from './research-quality.js';
 import {PROFILE_FIELDS,researchBrief,missingEssentials,discoveryQueries,resetResearchData,studyLevels,countryPreferenceMatch} from './profile.js';
-import {discoveryResults,shortlistLeads} from '../shared/discovery-results.js';
+import {discoveryResults} from '../shared/discovery-results.js';
 
 const active = new Map();
 const fields = PROFILE_FIELDS;
@@ -186,10 +186,10 @@ export async function enrichProfile(session, emit, signal) {
       session.github=await executeTool('github_profile',{username:match[1]},session,emit,'arjun',signal);
       const facts=githubFacts(session.github);session.facts=[...(session.facts||[]),...facts];
       session.enrichment={skills:[...new Set(facts.filter(f=>f.key==='skill').map(f=>f.value))],projects:facts.filter(f=>f.key==='project'),caveats:['Repository metadata and README statements do not prove authorship, achievements or proficiency.']};
-      emit({type:'facts',facts:session.facts});notes.push(`GitHub: ${session.enrichment.projects.length} repository project(s) and ${session.enrichment.skills.length} technology reference(s), each linked to its repository. Metadata is not proof of proficiency or authorship.`);
+      emit({type:'facts',facts:session.facts});notes.push(!facts.length?'GitHub returned no usable project or technology details.':`GitHub: ${session.enrichment.projects.length} repository project(s) and ${session.enrichment.skills.length} technology reference(s), each linked to its repository. Metadata is not proof of proficiency or authorship.`);
     } catch(e) { if(signal.aborted)throw e; notes.push(`GitHub could not be read: ${e.message}. Continuing with documented facts.`); }
   }
-  const links=String(session.profile.public_profiles||'').match(/https?:\/\/[^\s,]+/g)||[];
+  const links=[...new Set(String(session.profile.public_profiles||'').match(/https?:\/\/[^\s,]+/g)||[])];
   for(const url of links.slice(0,3))try {
     const page=await executeTool('read_page',{url},session,emit,'arjun',signal);
     if(restrictedProfile(page)){notes.push(`Your supplied [LinkedIn profile](${url}) could not be read: it returned restricted or sign-in content. No profile facts were added.`);continue;}
@@ -206,34 +206,71 @@ export async function discover(session,emit,signal,target=10,extra=false){
   const needed=extra?target:Math.max(0,10-existing.length);
   if(!needed)return [];
   const brief=session.researchBrief||researchBrief(session.profile);
-  const queries=discoveryQueries([],brief,9).filter(q=>!(session.run.queries||[]).includes(q)).slice(0,extra?2:3);
-  session.run.discoveryPasses=(session.run.discoveryPasses||0)+1;session.searchResults||={};
+  const planned=discoveryQueries([],brief,9);
+  const searched=new Set(session.run.queries||[]);
+  const queries=planned.filter(query=>!searched.has(query));
+  session.run.discoveryPasses=(session.run.discoveryPasses||0)+1;
+  session.searchResults||={};
   const known=new Set(existing.map(c=>sourceKey(c.url))),selected=[];
   const attempted=new Set(session.run.attempted||[]);
-  let pool=Object.values(session.searchResults).flat().filter(r=>!known.has(sourceKey(r.url))&&!attempted.has(r.url));
-  const choose=async()=>{
-    const results=unique(pool.filter(r=>isPublicWeb(r.url)&&!known.has(sourceKey(r.url)))).slice(-24).map(r=>({...r,snippet:r.snippet?.slice(0,220)}));
-    while(results.length>1&&JSON.stringify(results).length>11500)results.shift();
+  const choose=async(groups)=>{
+    // Interleave receipts so each destination survives the prompt size limit.
+    const pool=[];
+    for(let index=0;index<Math.max(0,...groups.map(group=>group.length));index++){
+      for(const group of groups)if(group[index])pool.push(group[index]);
+    }
+    const results=unique(pool.filter(r=>isPublicWeb(r.url)&&!known.has(sourceKey(r.url))&&!attempted.has(r.url)))
+      .slice(0,24).map(({title,url,snippet})=>({title:title?.slice(0,140),url,snippet:snippet?.slice(0,220)}));
+    while(results.length>1&&JSON.stringify(results).length>11500)results.pop();
     if(!results.length)return;
     const left=needed-selected.length;
-    const data=await structured('nova',`Discover up to ${left} DISTINCT real university degree programmes or scholarship opportunities suitable for the supplied profile. Return {candidates:[{name,university,country,url,reason}],rejected:[{url,reason}]}. Copy URLs exactly from supplied search results. Identify the specific programme/award from the result; exclude homepages, unrelated fields/levels and ranking articles. Prefer actual universities/funders. Do not verify eligibility, invent funding, rank or repeat a programme under a different URL. Missing funding is NOT a reason to reject a programme. Sage will verify official details.`,{profile:session.profile,research_brief:brief,already_found:[...existing,...selected].map(c=>({name:c.name,university:c.university})),results},{signal,emit,maxTokens:1600,timeoutMs:25000,maxAttempts:1});
+    const data=await structured('nova',`Discover up to ${left} DISTINCT real university degree programmes or scholarship opportunities suitable for the supplied profile. Return {candidates:[{name,university,country,url,reason}],rejected:[{url,reason}]}. Cover each requested destination with a relevant result when available, alternating countries in the review order. Prefer programmes with concrete funding or upcoming admissions information. Copy URLs exactly from supplied search results. Identify the specific programme/award from the result; exclude homepages, unrelated fields/levels and ranking articles. Prefer actual universities/funders. Do not verify eligibility, invent funding, rank or repeat a programme under a different URL. Missing funding is NOT a reason to reject a programme. Sage will verify official details.`,{profile:session.profile,research_brief:brief,already_found:[...existing,...selected].map(c=>({name:c.name,university:c.university})),results},{signal,emit,maxTokens:1600,timeoutMs:25000,maxAttempts:1});
     const urls=new Set(results.map(r=>r.url));
     for(const c of Array.isArray(data.candidates)?data.candidates:[]){
       if(selected.length>=needed)break;
       if(!c.name||!urls.has(c.url)||known.has(sourceKey(c.url)))continue;
+      if(countryPreferenceMatch(c.country,brief.destinations)==='outside_preferences')continue;
       if([...existing,...selected].some(o=>norm(o.name)===norm(c.name)&&norm(o.university)===norm(c.university)))continue;
       selected.push(c);known.add(sourceKey(c.url));
     }
     session.run.candidates=unique([...existing,...selected]);session.run.rejected=[...(session.run.rejected||[]),...(data.rejected||[])];saveSession(session);
   };
-  if(pool.length)await choose();
-  for(const query of queries){
-    signal.throwIfAborted();if(selected.length>=needed)break;
+  const search=async query=>{
+    if(session.searchResults[query]?.length)return session.searchResults[query];
     try{
       const found=await executeTool('search_web',{query,limit:10},session,emit,'nova',signal);
-      session.searchResults[query]=found.results||[];session.run.queries=[...(session.run.queries||[]),query];
-      pool.push(...(found.results||[]));await choose();saveSession(session);
-    }catch(e){if(signal.aborted||e.code==='RUN_BUDGET'||e.code==='AGENT_SCOPE')throw e;label(emit,'nova','A search was unavailable. Trying the next bounded query.');}
+      signal.throwIfAborted();
+      session.searchResults[query]=found.results||[];
+      session.run.queries=[...new Set([...(session.run.queries||[]),query])];
+      saveSession(session);
+      return session.searchResults[query];
+    }catch(error){
+      if(signal.aborted||error.code==='RUN_BUDGET'||error.code==='AGENT_SCOPE')throw error;
+      label(emit,'nova','One search was unavailable. Continuing with the other sources.');
+      return [];
+    }
+  };
+  const select=async groups=>{
+    try{await choose(groups);}catch(error){
+      if(signal.aborted||error.code==='RUN_BUDGET'||error.code==='AGENT_SCOPE')throw error;
+      label(emit,'nova','Candidate selection was unavailable. Keeping the search receipts.');
+    }
+  };
+  if(!extra&&brief.destinations.length>1){
+    const firstRound=planned.slice(0,brief.destinations.length);
+    const groups=[];
+    for(let i=0;i<firstRound.length;i+=3){
+      groups.push(...await Promise.all(firstRound.slice(i,i+3).map(search)));
+    }
+    await select(groups);
+  }else if(Object.keys(session.searchResults).length){
+    await select(Object.values(session.searchResults));
+  }
+  const remaining=queries.filter(query=>!Object.hasOwn(session.searchResults,query)).slice(0,extra?2:3);
+  for(const query of remaining){
+    if(selected.length>=needed)break;
+    const results=await search(query);
+    if(results.length)await select([results]);
   }
   if(selected.length<needed)session.run.searchExhausted=true;
   if(!selected.length&&session.opportunities.some(o=>o.integrity_checked===true)){label(emit,'nova',queries.length?'No additional usable leads were found. Continuing with the saved official sources.':'The planned searches have already been checked. Continuing verification of the saved official sources.');return [];}
@@ -274,7 +311,12 @@ export async function reviewCandidate(candidate, session, emit, signal, timings 
   pages.push(primary);
   // Follow source-provided links, never guessed paths. Prioritize funding and admission detail pages.
   const urls=(primary.links||[]).map(l=>{try{const u=new URL(l.url);u.hash='';return {...l,url:u.href};}catch{return l;}}).filter(l=>isPublicWeb(l.url)&&l.url!==primary.url.split('#')[0]&&/scholarship|funding|financial|tuition|fees|admission|entry.requirement|application|deadline/i.test(`${l.text} ${l.url}`));
-  const extras=unique(urls).filter(l=>sameProvider(l.url,primary.url)).slice(0,2);
+  const links=unique(urls).filter(link=>sameProvider(link.url,primary.url));
+  // Give deadline and funding pages separate slots even when navigation lists
+  // several generic admissions links before the actual application dates.
+  const dates=links.find(link=>/deadline|closing.date|application.dates|intake/i.test(link.text+' '+link.url));
+  const funding=links.find(link=>/scholarship|funding|stipend|financial.aid/i.test(link.text+' '+link.url));
+  const extras=unique([dates,funding,...links].filter(Boolean)).slice(0,2);
   // Optional detail pages must not consume the entire 45-second candidate
   // window before the already fetched primary page can be reviewed.
   const detailReadAt=Date.now();
@@ -433,9 +475,10 @@ function pipelineDependencies(session,emit){
         item=session.opportunities.find(o=>sourceKey(o.url)===sourceKey(receipt.officialUrl||item.url));
         if(!item)return {state:'partial',reason:'The source identity could not be independently established.'};
         if(mode==='audit')return {state:item.eligibility==='not_eligible'||item.preference_mismatch||item.deadline_state==='expired'?'ineligible':'valid',reason:null};
-        for(let pass=0;pass<2;pass++){
+        for(let pass=0;pass<(mode==='decision'?1:2);pass++){
           if(item.eligibility==='not_eligible'||item.preference_mismatch||item.deadline_state==='expired')break;
-          const coverage=evidenceCoverage(item),topics=['funding','deadline','requirements','application'].filter(k=>!coverage[k]&&(receipt.fieldAttempts[k]||0)<2);
+          const fields=mode==='decision'?['funding','deadline']:['funding','deadline','requirements','application'];
+          const coverage=evidenceCoverage(item),topics=fields.filter(k=>!coverage[k]&&(receipt.fieldAttempts[k]||0)<2);
           if(!topics.length)break;
           const original=originalFor(item.url);if(!original)break;
           topics.forEach(k=>receipt.fieldAttempts[k]=(receipt.fieldAttempts[k]||0)+1);annotate(item,receipt);save();
@@ -459,9 +502,10 @@ function pipelineDependencies(session,emit){
     rank:async()=>{
       session.opportunities=rankOpportunities(session.opportunities);session.run.topFiveIds=session.opportunities.filter(o=>o.recommended).map(o=>o.id);emit({type:'opportunities',opportunities:session.opportunities});
       const reviewed=session.opportunities.filter(o=>o.recommended);
-      const sourceLeads=shortlistLeads(discoveryResults(session.opportunities,session.run),reviewed);
-      const remainder=sourceLeads.length?` Matches also shows ${sourceLeads.length} clearly labelled source lead${sourceLeads.length===1?'':'s'} to complete the five-card shortlist; these are not recommendations until Sage independently reviews them.`:'';
-      say(emit,'mira',`I ranked ${reviewed.length} match${reviewed.length===1?'':'es'} with sourced funding and a dated intake from Sage’s saved checks.${reviewed.length?'':' No college has both of those sourced yet, so nothing is presented as a recommendation.'}${remainder} Unknown source details and student gaps remain visible.\n\n${reviewed.map((o,i)=>`${i+1}. **[${o.name}](${o.url})** — ${o.university}, ${o.country}\n   Why: ${o.reason}\n   Funding: ${o.funding}\n   Deadline: ${o.deadline}\n   Apply: ${o.application_steps?.[0]||'Missing: check the official source.'}`).join('\n\n')}`);
+      if(!reviewed.length)return;
+      const remaining=discoveryResults(session.opportunities,session.run).length-reviewed.length;
+      const remainder=remaining>0?` You can inspect the other ${remaining} result${remaining===1?'':'s'} in All found.`:'';
+      say(emit,'mira',`I ranked ${reviewed.length} match${reviewed.length===1?'':'es'} with sourced funding and a dated intake from Sage’s saved checks.${remainder} Unknown source details and student gaps remain visible.\n\n${reviewed.map((o,i)=>`${i+1}. **[${o.name}](${o.url})** — ${o.university}, ${o.country}\n   Why: ${o.reason}\n   Funding: ${o.funding}\n   Deadline: ${o.deadline}\n   Apply: ${o.application_steps?.[0]||'Missing: check the official source.'}`).join('\n\n')}`);
     },
     draft:async(signal,budgetMs)=>{
       const raw=session.opportunities.find(o=>o.recommended&&(o.integrity_checked||o.identity_verified)&&session.evidence.has(o.url));if(!raw)return;

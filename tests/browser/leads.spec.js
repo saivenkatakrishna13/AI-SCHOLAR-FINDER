@@ -12,7 +12,7 @@ async function fixture(page,run){
  await page.route('**/api/status',r=>r.fulfill({json:{live:true,provider:'Groq'}}));
  await page.route(`**/api/sessions/${id}`,r=>r.fulfill({json:state}));
  await page.route(`**/api/sessions/${id}/insights`,r=>r.fulfill({json:state}));
- await page.route(`**/api/sessions/${id}/events?*`,r=>r.fulfill({contentType:'text/event-stream',body:': connected\n\n'}));
+ await page.route(`**/api/sessions/${id}/events?*`,()=>new Promise(()=>{}));
  await page.goto(`/app?workspace=${id}`);
  return state;
 }
@@ -22,11 +22,11 @@ test('unreviewed source leads open from Matches while research is running',async
  await fixture(page,running);
  await page.getByRole('button',{name:'Your matches',exact:true}).click();
  await expect(page.locator('.opportunity-card')).toHaveCount(2);
- await expect(page.locator('.rank-badge').first()).toHaveText('SOURCE LEAD');
+ await expect(page.locator('.opportunity-card .mx-decision.lead').first()).toHaveText('Source lead');
  await expect(page.locator('.opportunity-card').first().getByRole('link',{name:/Source website/})).toHaveAttribute('href',leads[0].url);
  await expect(page.getByText('A good match starts with your story.')).toHaveCount(0);
  await expect(page.locator('.opportunity-card').first()).toContainText('Funding unconfirmed');
- await expect(page.locator('.opportunity-card').first()).toContainText('verifying');
+ await expect(page.locator('.mx-phase')).toContainText('verification underway');
 });
 
 test('source leads remain visible after a partial finish',async({page})=>{
