@@ -1,10 +1,13 @@
-import React,{useEffect,useRef,useSyncExternalStore} from 'react';
-import {ArrowDown,ArrowRight,ArrowUpRight,Check,Sun,Moon,BookOpen} from 'lucide-react';
+import React,{useEffect,useLayoutEffect,useRef,useSyncExternalStore} from 'react';
+import {ArrowDown,ArrowRight,ArrowUpRight,Check,Sun,Moon,BookOpen,Route,ContactRound,Compass,ListChecks,PenLine} from 'lucide-react';
 import {AGENTS} from './agents';
 import {getAgentSceneSnapshot,subscribeAgentScene} from './agentEvents';
 import useThreeScene from './useThreeScene';
+import Lenis from 'lenis';
+import {gsap} from 'gsap';
 import './Landing.css';
 
+const roleIcons = {mira: Route, arjun: ContactRound, nova: Compass, sage: ListChecks, leo: PenLine};
 const descriptions = {
   mira:'Plans the run, routes work between agents and recovers when a step fails.',
   arjun:'Reads your resume, marksheet and GitHub to build a profile grounded in your evidence.',
@@ -28,6 +31,31 @@ export default function Landing({appearanceControls,onLaunch,scrollPosition}) {
   const sceneStatus=useThreeScene({root,canvas,tags,dark});
   const live=useSyncExternalStore(subscribeAgentScene,getAgentSceneSnapshot);
   const workspace=savedWorkspace();
+  useLayoutEffect(() => {
+    const element = root.current;
+    const motion = gsap.matchMedia();
+    motion.add('(prefers-reduced-motion: no-preference)', () => {
+      if (scrollPosition.current > 0) return;
+      gsap.from(element.querySelectorAll('.landing-hero-copy > *'), {
+        y: 12,
+        opacity: 0.55,
+        stagger: 0.055,
+        duration: 0.5,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+      });
+    });
+    motion.add('(prefers-reduced-motion: no-preference) and (pointer: fine)', () => {
+      const scroll = new Lenis({
+        wrapper: element,
+        content: element,
+        lerp: 0.16,
+        autoRaf: true,
+      });
+      return () => scroll.destroy();
+    });
+    return () => motion.revert();
+  }, [scrollPosition]);
   useEffect(()=>{
     const element=root.current; element.scrollTop=scrollPosition.current;
     element.querySelector('h1')?.focus({preventScroll:true});
@@ -58,6 +86,8 @@ export default function Landing({appearanceControls,onLaunch,scrollPosition}) {
   const tilt=event=>{
     if(event.pointerType!=='mouse'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const node=event.currentTarget,box=node.getBoundingClientRect();
+    node.style.setProperty('--spot-x', `${event.clientX-box.left}px`);
+    node.style.setProperty('--spot-y', `${event.clientY-box.top}px`);
     node.style.setProperty('--tilt-x',`${-(event.clientY-box.top)/box.height*6+3}deg`);
     node.style.setProperty('--tilt-y',`${(event.clientX-box.left)/box.width*6-3}deg`);
   };
@@ -102,13 +132,16 @@ export default function Landing({appearanceControls,onLaunch,scrollPosition}) {
     </section>
 
     <section id="landing-agents" className="landing-section landing-team" aria-labelledby="landing-team-title">
-      <div className="landing-eyebrow landing-reveal">01 / YOUR TEAM</div>
-      <h2 id="landing-team-title" className="landing-reveal">Five specialists. <em>One direction.</em></h2>
-      <p className="landing-lead landing-reveal">Each agent has one job and passes its findings to the next. At the centre of it all is you.</p>
-      <div className="landing-grid">{AGENTS.map((agent,i)=><article key={agent.id} className="landing-card landing-agent-card landing-reveal" onPointerMove={tilt} onPointerLeave={untilt}>
-        <div className="landing-card-top"><span className="landing-avatar">{agent.initial}</span><span className="landing-index">0{i+1}</span></div>
+      <div className="landing-eyebrow landing-reveal">YOUR RESEARCH TEAM</div>
+      <h2 id="landing-team-title" className="landing-reveal">Meet the agents behind your search.</h2>
+      <p className="landing-lead landing-reveal">Follow your profile from the first search through source checks and application drafting.</p>
+      <div className="landing-grid">{AGENTS.map(agent => {
+        const Icon = roleIcons[agent.id];
+        return <article key={agent.id} className="landing-card landing-agent-card landing-reveal" onPointerMove={tilt} onPointerLeave={untilt}>
+        <div className="landing-card-top"><span className="landing-avatar">{agent.initial}</span><Icon size={19} strokeWidth={1.5} aria-hidden="true" className="landing-role-icon"/></div>
         <h3>{agent.name}</h3><span className="landing-role">{agent.role}</span><p>{descriptions[agent.id]}</p>
-      </article>)}</div>
+      </article>;
+      })}</div>
     </section>
 
     <section className="landing-section landing-journey" aria-labelledby="landing-journey-title">

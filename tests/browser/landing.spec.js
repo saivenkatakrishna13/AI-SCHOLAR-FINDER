@@ -13,7 +13,7 @@ test('landing is first, uses the supplied sections, and never starts research',a
  await page.goto('/');await expect(page.getByRole('heading',{name:'Find scholarships that fit your plans.'})).toBeVisible();
  await expect(page.getByRole('link',{name:'Start my search',exact:true})).toBeVisible();
  await expect(page.locator('.landing-agent-card')).toHaveCount(5);await expect(page.getByRole('region',{name:'Example failure recovery workflow'})).toBeAttached();
- await page.getByRole('link',{name:'How it works',exact:true}).click();await expect(page.getByRole('heading',{name:'Five specialists. One direction.'})).toBeInViewport();
+ await page.getByRole('link',{name:'How it works',exact:true}).click();await expect(page.getByRole('heading',{name:'Meet the agents behind your search.'})).toBeInViewport();
  expect(requests).toEqual([]);expect(errors).toEqual([]);
  await page.emulateMedia({colorScheme:'light'});
  await page.getByRole('button',{name:'Switch to dark mode',exact:true}).click();

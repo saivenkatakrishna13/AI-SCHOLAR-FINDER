@@ -89,7 +89,7 @@
 .scholar-landing .landing-card:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .scholar-landing .landing-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px}
 .scholar-landing .landing-avatar{height:37px;width:37px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;font-family:var(--serif);font-size:18px;color:var(--accent);background:var(--wash)}
-.scholar-landing .landing-index{font-size:9px;color:var(--soft);letter-spacing:1px}
+.scholar-landing .landing-role-icon{color:var(--accent);opacity:.8}
 .scholar-landing .landing-card h3{font-family:var(--serif);font-size:18px;letter-spacing:-.2px;line-height:1.35;margin:0 0 4px;font-weight:400;color:var(--fg)}
 .scholar-landing .landing-role{font-size:10px;line-height:1.7;color:var(--accent)}
 .scholar-landing .landing-card p{font-size:11.5px;line-height:1.85;color:var(--muted);margin:14px 0 0}
@@ -190,3 +190,25 @@
 .scholar-landing[data-theme=dark] .landing-nav-launch{color:#c2ccff;border-color:#3b4566}
 .scholar-landing[data-theme=dark] .landing-nav-launch:hover{background:#1a1f31;color:#e9edff;border-color:#93a4ff}
 .scholar-landing .landing-scene{background:radial-gradient(ellipse at 76% 48%,color-mix(in srgb,var(--accent) 9%,transparent),transparent 42%)}
+
+.scholar-landing.lenis { scroll-behavior: auto; }
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .scholar-landing .landing-card {
+    position: relative;
+    isolation: isolate;
+  }
+  .scholar-landing .landing-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background: radial-gradient(220px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      color-mix(in srgb, var(--accent) 15%, transparent), transparent 80%);
+    opacity: 0;
+    transition: opacity 180ms ease-out;
+  }
+  .scholar-landing .landing-card:hover::before { opacity: 1; }
+}
